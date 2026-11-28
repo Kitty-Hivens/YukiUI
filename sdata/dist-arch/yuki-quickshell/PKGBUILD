@@ -30,7 +30,7 @@
 # error that ended its connection. A frame not answered yet is let go only once a
 # roundtrip has shown whether it exists.
 
-groups=(illogical-impulse)
+groups=(yuki)
 _pkgname=quickshell
 pkgname=yuki-quickshell
 # epoch, because this supersedes the meta package that was versioned 1.0
@@ -53,7 +53,7 @@ depends=(
   'libpipewire'
   'libxcb'
   'wayland'
-  # NOTE: Below are custom dependencies of illogical-impulse
+  # NOTE: Below are custom dependencies of YukiUI
   qt6-5compat
   qt6-avif-image-plugin
   qt6-imageformats

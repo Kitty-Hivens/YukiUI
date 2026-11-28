@@ -6,12 +6,12 @@
 # and by the updater, which builds the ones whose PKGBUILD has moved on from
 # what is installed.
 
-LOCAL_PKGBUILDS=(./sdata/dist-arch/illogical-impulse-{audio,backlight,basic,fonts-themes,gtk,portal,python,screencapture,toolkit,widgets})
-LOCAL_PKGBUILDS+=(./sdata/dist-arch/illogical-impulse-hyprland)
-LOCAL_PKGBUILDS+=(./sdata/dist-arch/illogical-impulse-microtex-git)
+LOCAL_PKGBUILDS=(./sdata/dist-arch/yuki-{audio,backlight,basic,fonts-themes,gtk,portal,python,screencapture,toolkit,widgets})
+LOCAL_PKGBUILDS+=(./sdata/dist-arch/yuki-hyprland)
+LOCAL_PKGBUILDS+=(./sdata/dist-arch/yuki-microtex-git)
 LOCAL_PKGBUILDS+=(./sdata/dist-arch/yuki-quickshell)
-LOCAL_PKGBUILDS+=(./sdata/dist-arch/illogical-impulse-bibata-modern-classic-bin)
-LOCAL_PKGBUILDS+=(./sdata/dist-arch/illogical-impulse-material-originals-icons)
+LOCAL_PKGBUILDS+=(./sdata/dist-arch/yuki-bibata-modern-classic-bin)
+LOCAL_PKGBUILDS+=(./sdata/dist-arch/yuki-material-originals-icons)
 LOCAL_PKGBUILDS+=(./sdata/dist-arch/yuki-hyprland-plugins)
 
 # https://github.com/end-4/dots-hyprland/issues/581

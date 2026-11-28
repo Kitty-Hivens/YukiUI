@@ -1,0 +1,17 @@
+groups=(yuki)
+pkgname=yuki-backlight
+pkgver=1.0
+pkgrel=2
+# Called illogical-impulse-backlight before YukiUI named its own packages.
+provides=(illogical-impulse-backlight)
+conflicts=(illogical-impulse-backlight)
+replaces=(illogical-impulse-backlight)
+pkgdesc='Illogical Impulse Backlight Dependencies'
+arch=(any)
+license=(None)
+depends=(
+  geoclue
+  brightnessctl
+  ddcutil
+)
+

@@ -1,8 +1,12 @@
-groups=(illogical-impulse)
-pkgname=illogical-impulse-material-originals-icons
+groups=(yuki)
+pkgname=yuki-material-originals-icons
 pkgver=1.0
 pkgrel=1
-pkgdesc="Material Originals icon theme, installed for illogical-impulse dotfiles"
+# Called illogical-impulse-material-originals-icons before YukiUI named its own packages.
+provides=(illogical-impulse-material-originals-icons)
+conflicts=(illogical-impulse-material-originals-icons)
+replaces=(illogical-impulse-material-originals-icons)
+pkgdesc="Material Originals icon theme, installed for YukiUI"
 arch=('any')
 url="https://github.com/Macintosh98/Material-Originals-Icons"
 license=('GPL-3.0-or-later')

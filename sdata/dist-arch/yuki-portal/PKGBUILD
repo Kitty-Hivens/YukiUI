@@ -1,0 +1,16 @@
+groups=(yuki)
+pkgname=yuki-portal
+pkgver=1.0
+pkgrel=4
+# Called illogical-impulse-portal before YukiUI named its own packages.
+provides=(illogical-impulse-portal)
+conflicts=(illogical-impulse-portal)
+replaces=(illogical-impulse-portal)
+pkgdesc='Illogical Impulse XDG Desktop Portals'
+arch=(any)
+license=(None)
+depends=(
+  xdg-desktop-portal
+  xdg-desktop-portal-gtk
+  xdg-desktop-portal-hyprland
+)

@@ -1,7 +1,11 @@
-groups=(illogical-impulse)
-pkgname=illogical-impulse-widgets
+groups=(yuki)
+pkgname=yuki-widgets
 pkgver=1.0
 pkgrel=8
+# Called illogical-impulse-widgets before YukiUI named its own packages.
+provides=(illogical-impulse-widgets)
+conflicts=(illogical-impulse-widgets)
+replaces=(illogical-impulse-widgets)
 pkgdesc='Illogical Impulse Widget Dependencies'
 arch=(any)
 license=(None)

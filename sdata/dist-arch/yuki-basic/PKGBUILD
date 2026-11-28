@@ -1,7 +1,11 @@
-groups=(illogical-impulse)
-pkgname=illogical-impulse-basic
+groups=(yuki)
+pkgname=yuki-basic
 pkgver=1.0
 pkgrel=4
+# Called illogical-impulse-basic before YukiUI named its own packages.
+provides=(illogical-impulse-basic)
+conflicts=(illogical-impulse-basic)
+replaces=(illogical-impulse-basic)
 pkgdesc='Illogical Impulse Basic Dependencies'
 arch=(any)
 license=(None)

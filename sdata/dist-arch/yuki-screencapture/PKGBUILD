@@ -1,0 +1,19 @@
+groups=(yuki)
+pkgname=yuki-screencapture
+pkgver=1.0
+pkgrel=2
+# Called illogical-impulse-screencapture before YukiUI named its own packages.
+provides=(illogical-impulse-screencapture)
+conflicts=(illogical-impulse-screencapture)
+replaces=(illogical-impulse-screencapture)
+pkgdesc='Illogical Impulse Screenshot and Recording Dependencies'
+arch=(any)
+license=(None)
+depends=(
+  hyprshot
+  slurp
+  swappy
+  tesseract
+  tesseract-data-eng
+  wf-recorder
+)

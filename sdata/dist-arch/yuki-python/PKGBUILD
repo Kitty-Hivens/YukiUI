@@ -1,0 +1,21 @@
+groups=(yuki)
+pkgname=yuki-python
+pkgver=1.1
+pkgrel=5
+# Called illogical-impulse-python before YukiUI named its own packages.
+provides=(illogical-impulse-python)
+conflicts=(illogical-impulse-python)
+replaces=(illogical-impulse-python)
+pkgdesc='Illogical Impulse Python Dependencies'
+arch=(any)
+license=(None)
+depends=(
+  clang
+  uv
+  gtk4
+  libadwaita
+  libsoup3
+  libportal-gtk4
+  gobject-introspection
+  python-gobject
+)

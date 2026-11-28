@@ -1,7 +1,11 @@
-groups=(illogical-impulse)
-pkgname=illogical-impulse-fonts-themes
+groups=(yuki)
+pkgname=yuki-fonts-themes
 pkgver=1.0
 pkgrel=6
+# Called illogical-impulse-fonts-themes before YukiUI named its own packages.
+provides=(illogical-impulse-fonts-themes)
+conflicts=(illogical-impulse-fonts-themes)
+replaces=(illogical-impulse-fonts-themes)
 pkgdesc='Illogical Impulse Fonts and Theming Dependencies'
 arch=(any)
 license=(None)

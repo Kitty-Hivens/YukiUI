@@ -3,13 +3,13 @@ This file contains information about the dependencies.
 It mainly describes about `sdata/dist-arch` which is actively maintained by the devs.
 
 Tips:
-- The packages which name has prefix `illogical-impulse-` are defined with local files `PKGBUILD`. There're two types:
+- The packages which name has prefix `yuki-` (`illogical-impulse-` before YukiUI named its own) are defined with local files `PKGBUILD`. There're two types:
   - **Meta packages**, which do not have actual content but only include other packages specified in the array `depends`.
   - **Actual packages**, which not only install dependencies listed in `depends`, but also build packages which have actual content to be installed later.
-- For each package included in the local `PKGBUILD`s which name does **not** have prefix `illogical-impulse-`, for example `rsync`, it's either from [Arch Linux Packages](https://archlinux.org/packages) or the [AUR](https://aur.archlinux.org/packages). Search the package name on them to get the info (e.g. what executable(s) the package provides).
+- For each package included in the local `PKGBUILD`s which name does **not** have prefix `yuki-`, for example `rsync`, it's either from [Arch Linux Packages](https://archlinux.org/packages) or the [AUR](https://aur.archlinux.org/packages). Search the package name on them to get the info (e.g. what executable(s) the package provides).
 
 # Meta packages
-## illogical-impulse-audio
+## yuki-audio
 - `cava`
   - Used in Quickshell config.
 - `wireplumber`
@@ -21,7 +21,7 @@ Tips:
 - `playerctl`
   - Used in Hyprland and Quickshell config.
 
-## illogical-impulse-backlight
+## yuki-backlight
 - `geoclue`
   - Which demo agent used in Quickshell config.
 - `brightnessctl`
@@ -29,7 +29,7 @@ Tips:
 - `ddcutil`
   - Used in Quickshell config.
 
-## illogical-impulse-basic
+## yuki-basic
 - `bc`
   - Used in `quickshell/yuki/scripts/colors/switchwall.sh` for example.
 - `bluez`
@@ -56,7 +56,7 @@ Tips:
 - `go-yq`
   - Used in install script.
 
-## illogical-impulse-fonts-themes
+## yuki-fonts-themes
 - `adw-gtk-theme-git`
   - [source](https://github.com/lassekongo83/adw-gtk3)
   - Used in Quickshell config.
@@ -96,7 +96,7 @@ Tips:
 - `ttf-twemoji`
   - Not explicitly used, but it may help as fallback for displaying emoji characters.
 
-## illogical-impulse-hyprland
+## yuki-hyprland
 - `hyprland`
   - Surely needed.
 - `uwsm`
@@ -114,7 +114,7 @@ Tips:
 - `ffmpegthumbnailer`
   - Generates video thumbnails in the wallpaper selector via the GNOME thumbnail factory.
 
-## illogical-impulse-gtk
+## yuki-gtk
 - `gnome-keyring`
   - Provide executable `gnome-keyring-daemon`, used in Hyprland and Quickshell config.
 - `networkmanager`
@@ -127,7 +127,7 @@ Tips:
   - Polkit authentication agent for Hyprland; replaces polkit-kde-agent.
 
 
-## illogical-impulse-portal
+## yuki-portal
 - `xdg-desktop-portal`
   - Basic component.
 - `xdg-desktop-portal-gtk`
@@ -135,7 +135,7 @@ Tips:
 - `xdg-desktop-portal-hyprland`
   - Basic component.
 
-## illogical-impulse-python
+## yuki-python
 - `clang`
   - Some python package may need this to be built, e.g. #1235. This may varies on different distros though.
 - `uv`
@@ -155,7 +155,7 @@ Tips:
     (and its `wallpaper.py`/`filechooser.py` modules) and
     `quickshell/yuki/scripts/bluetooth/pairing-agent.py`.
 
-## illogical-impulse-screencapture
+## yuki-screencapture
 - `hyprshot`
   - Used in Hyprland `keybinds.conf` as fallback.
 - `slurp`
@@ -170,7 +170,7 @@ Tips:
   - Used in Quickshell config.
 
 
-## illogical-impulse-toolkit
+## yuki-toolkit
 - `upower`
   - Used in Quickshell config.
 - `wtype`
@@ -178,7 +178,7 @@ Tips:
 - `ydotool`
   - Used in Quickshell config.
 
-## illogical-impulse-widgets
+## yuki-widgets
 - `fuzzel`
   - Used in Hyprland and Quickshell config; its config is also included.
 - `glib2`
@@ -226,10 +226,10 @@ Extra dependencies.
 - `kdialog`
 - `syntax-highlighting`
 
-## illogical-impulse-bibata-modern-classic-bin
+## yuki-bibata-modern-classic-bin
 - [source](https://github.com/ful1e5/Bibata_Cursor)
 - Used in Hyprland config, not necessary.
 
-## illogical-impulse-microtex-git
+## yuki-microtex-git
 - [source](https://github.com/NanoMichael/MicroTeX)
 - This package will be installed as `/opt/MicroTeX`.

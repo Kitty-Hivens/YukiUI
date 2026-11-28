@@ -1,0 +1,18 @@
+groups=(yuki)
+pkgname=yuki-gtk
+pkgver=1.0
+pkgrel=1
+# Called illogical-impulse-gtk before YukiUI named its own packages.
+provides=(illogical-impulse-gtk)
+conflicts=(illogical-impulse-gtk)
+replaces=(illogical-impulse-gtk)
+pkgdesc='YukiUI GTK/portal desktop integration (replaces the KDE set)'
+arch=(any)
+license=(None)
+depends=(
+  gnome-keyring
+  networkmanager
+  nautilus
+  resources
+  hyprpolkitagent
+)

@@ -1,9 +1,13 @@
-groups=(illogical-impulse)
-pkgname=illogical-impulse-microtex-git
+groups=(yuki)
+pkgname=yuki-microtex-git
 _pkgname=MicroTeX
 pkgver=r494.0e3707f
 pkgrel=4
-pkgdesc='MicroTeX for illogical-impulse dotfiles.'
+# Called illogical-impulse-microtex-git before YukiUI named its own packages.
+provides=(illogical-impulse-microtex-git)
+conflicts=(illogical-impulse-microtex-git)
+replaces=(illogical-impulse-microtex-git)
+pkgdesc='MicroTeX for YukiUI.'
 #pkgdesc="A dynamic, cross-platform, and embeddable LaTeX rendering library"
 arch=("x86_64")
 #url="https://github.com/NanoMichael/${_pkgname}"

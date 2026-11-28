@@ -1,0 +1,16 @@
+groups=(yuki)
+pkgname=yuki-toolkit
+pkgver=1.0
+pkgrel=3
+# Called illogical-impulse-toolkit before YukiUI named its own packages.
+provides=(illogical-impulse-toolkit)
+conflicts=(illogical-impulse-toolkit)
+replaces=(illogical-impulse-toolkit)
+pkgdesc='Illogical Impulse Toolkit Dependencies'
+arch=(any)
+license=(None)
+depends=(
+  upower
+  wtype
+  ydotool
+)
