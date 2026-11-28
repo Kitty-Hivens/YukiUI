@@ -151,7 +151,7 @@ hl.layer_rule({ match = { namespace = "osk[0-9]*" }, blur = true})
 hl.layer_rule({ match = { namespace = "osk[0-9]*" }, ignore_alpha = 0.6})
 
 -- Quickshell
--- Quickshell: illogical-impulse
+-- Quickshell: ii
 hl.layer_rule({ match = { namespace = "quickshell:.*" }, blur_popups = true})
 -- Blur follows the shell's own transparency setting, rather than being on for
 -- everything.
@@ -170,7 +170,8 @@ hl.layer_rule({ match = { namespace = "quickshell:.*" }, blur_popups = true})
 -- Same idea as monitors.lua deciding on the laptop panel from /sys. Takes effect
 -- on the next config reload.
 local function shellPanelsAreSeeThrough()
-    local handle = io.open(os.getenv("HOME") .. "/.config/illogical-impulse/config.json", "r")
+    local config = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
+    local handle = io.open(config .. "/yuki/config.json", "r")
     if not handle then return false end
     local contents = handle:read("*a")
     handle:close()

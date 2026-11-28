@@ -380,7 +380,7 @@ function install_google_sans_flex(){
   local src_name="google-sans-flex"
   local src_url="https://github.com/end-4/google-sans-flex"
   local src_dir="$REPO_ROOT/cache/$src_name"
-  local target_dir="${XDG_DATA_HOME}/fonts/illogical-impulse-$src_name"
+  local target_dir="${XDG_DATA_HOME}/fonts/yuki-$src_name"
   if fc-list | grep -qi "$font_name"; then return; fi
   x mkdir -p $src_dir
   x cd $src_dir
@@ -405,6 +405,12 @@ for i in "$XDG_BIN_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"; 
     v mkdir -p "$i"
   fi
 done
+
+# Before anything reads from the settings folder: the mark of a first run is in
+# it, and not found where it is looked for now, an update was taken for a first
+# install and put the person's files aside as .old.
+showfun move_core_confdir
+v move_core_confdir
 case "${INSTALL_FIRSTRUN}" in
   # When specify --firstrun
   true) sleep 0 ;;

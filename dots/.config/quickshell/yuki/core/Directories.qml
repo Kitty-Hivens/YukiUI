@@ -47,9 +47,13 @@ Singleton {
     property string booruDownloads: FileUtils.trimFileProtocol(Directories.pictures  + "/homework")
     property string booruDownloadsNsfw: FileUtils.trimFileProtocol(Directories.pictures + "/homework/🌶️")
     property string latexOutput: FileUtils.trimFileProtocol(`${Directories.cache}/media/latex`)
-    property string shellConfig: FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse`)
+    /** The shell's settings. Shared with the person's own plugins and desktops below. */
+    property string shellConfig: FileUtils.trimFileProtocol(`${Directories.config}/yuki`)
+    /** Where the shell YukiUI grew out of kept them, moved from on the first run that finds it. */
+    property string legacyShellConfig: FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse`)
+    property string configMoveScriptPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/config/move-config-dir.sh`)
     /**
-     * The person's own half of the shell root.
+     * The person's own half of the shell root, in the same folder as the settings.
      *
      * The tree the shell itself is read from belongs to whatever installed it: a
      * copy of it is kept in step with the repository, so it removes whatever the
@@ -59,7 +63,7 @@ Singleton {
      *
      * See [Plugins] and [Environments], which look in both.
      */
-    property string userShellRoot: FileUtils.trimFileProtocol(`${Directories.config}/yuki`)
+    property string userShellRoot: Directories.shellConfig
     property string userPlugins: `${Directories.userShellRoot}/plugins`
     property string userEnvironments: `${Directories.userShellRoot}/environments`
     property string shellConfigName: "config.json"

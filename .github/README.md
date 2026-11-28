@@ -101,7 +101,7 @@ Each desktop has its own settings, opened with `Super`+`I`. Illogical Impulse sp
 - **Appearance** — everything about the shell itself: bar, background, interface, services
 - **System** — distro info and links
 
-The underlying config file is `~/.config/illogical-impulse/config.json`; the Appearance app opens it directly through the button in its navigation rail. Hyprland is configured in Lua under `~/.config/hypr/hyprland/`.
+The underlying config file is `~/.config/yuki/config.json`; the Appearance app opens it directly through the button in its navigation rail. Hyprland is configured in Lua under `~/.config/hypr/hyprland/`.
 
 Keybinds should feel familiar if you've used Windows or GNOME. The important ones:
 

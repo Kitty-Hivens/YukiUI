@@ -39,7 +39,7 @@ ShellRoot {
 
 @pytest.fixture
 def config_file(bench):
-    path = bench.config_home / "illogical-impulse/config.json"
+    path = bench.config_home / "yuki/config.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     before = path.read_text() if path.exists() else None
     yield path

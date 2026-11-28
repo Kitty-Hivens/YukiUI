@@ -55,7 +55,7 @@ def run(request, bench, tmp_path, monkeypatch):
     repo = tmp_path / "YukiUI"
     repo.mkdir()
     (repo / "setup").write_text('#!/bin/sh\nprintf "state\\tok\\nbehind\\t0\\n"\n')
-    config = bench.config_home / "illogical-impulse"
+    config = bench.config_home / "yuki"
     config.mkdir(parents=True, exist_ok=True)
     saved = {name: (config / name).read_text() if (config / name).exists() else None for name in ("config.json", "repository")}
     (config / "config.json").write_text(json.dumps({"panelFamily": "blueberry",

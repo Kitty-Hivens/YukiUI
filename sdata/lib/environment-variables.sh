@@ -25,6 +25,8 @@ declare -a TEMP_FILES_TO_CLEANUP=()
 
 # Used by install script
 BACKUP_DIR="${BACKUP_DIR:-$HOME/ii-original-dots-backup}"
-DOTS_CORE_CONFDIR="${XDG_CONFIG_HOME}/illogical-impulse"
+# The shell's settings, kept under ~/.config/illogical-impulse before. Moved by
+# the files step, before it reads anything from here.
+DOTS_CORE_CONFDIR="${XDG_CONFIG_HOME}/yuki"
 INSTALLED_LISTFILE="${DOTS_CORE_CONFDIR}/installed_listfile"
 FIRSTRUN_FILE="${DOTS_CORE_CONFDIR}/installed_true"

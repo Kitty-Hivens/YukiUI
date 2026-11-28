@@ -41,7 +41,8 @@ Singleton {
      * translated because nothing matches on it.
      */
     readonly property var properties: {
-        "application": "illogical-impulse",
+        // "illogical-impulse" before, see try_lookup.sh, which moves it.
+        "application": "yuki",
         "explanation": "For storing API keys and other sensitive information",
     }
     property var propertiesAsArgs: Object.keys(root.properties).reduce(
@@ -49,7 +50,7 @@ Singleton {
             return arr.concat([key, root.properties[key]]);
         }, []
     )
-    property string keyringLabel: Translation.tr("%1 Safe Storage").arg("illogical-impulse")
+    property string keyringLabel: Translation.tr("%1 Safe Storage").arg("YukiUI")
 
     /**
      * Stores one value, and reports whether it could be stored at all.

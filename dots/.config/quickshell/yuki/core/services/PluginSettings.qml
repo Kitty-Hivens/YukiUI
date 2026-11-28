@@ -27,7 +27,8 @@ QtObject {
     /** Defaults, as declared in the manifest. Shape and types come from these. */
     required property var schema
 
-    readonly property string directory: FileUtils.trimFileProtocol(`${Directories.shellConfig}/plugins`)
+    // Not plugins: beside the settings that folder holds the plugins themselves.
+    readonly property string directory: FileUtils.trimFileProtocol(`${Directories.shellConfig}/plugin-settings`)
     readonly property string path: `${root.directory}/${root.pluginId}.json`
 
     /** The generated adapter. Null when the schema could not be expressed. */
@@ -149,8 +150,26 @@ QtObject {
                 return;
             }
             // First run for this plugin. Nothing to lose, so the defaults are
-            // written out and the directory made on the way.
+            // written out and the directory made on the way. Not before the
+            // shell's own settings are read: until then they may still be on
+            // their way from the folder the shell kept them in before, this
+            // file among them, and defaults written first would stand in its way.
             root.ready = true;
+            if (Config.ready)
+                fileView.writeAdapter();
+            else
+                root.firstWriteWaits = true;
+        }
+    }
+
+    property bool firstWriteWaits: false
+    property Connections configReady: Connections {
+        target: Config
+        enabled: root.firstWriteWaits
+        function onReadyChanged() {
+            if (!Config.ready)
+                return;
+            root.firstWriteWaits = false;
             fileView.writeAdapter();
         }
     }

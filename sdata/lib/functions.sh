@@ -477,3 +477,12 @@ function dedup_and_sort_listfile(){
     mv -f -- "$temp" "$2"
   fi
 }
+
+function move_core_confdir(){
+  # The shell's settings from ~/.config/illogical-impulse, where the shell YukiUI
+  # grew out of kept them, to DOTS_CORE_CONFDIR. Before anything reads from there:
+  # the installer's record of what it wrote and the mark of a first run are in it.
+  # The shell runs the same script when it finds them still in the old place, so
+  # there is one account of how it is done.
+  XDG_CONFIG_HOME="$XDG_CONFIG_HOME" bash "$REPO_ROOT/dots/.config/quickshell/yuki/scripts/config/move-config-dir.sh"
+}

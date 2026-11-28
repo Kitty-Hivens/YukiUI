@@ -86,7 +86,7 @@ def repository(bench, tmp_path):
     answers()
     (repo / "setup").write_text(SETUP.format(asked=asked, offline=offline, channel=channel, answer=answer))
 
-    config = bench.config_home / "illogical-impulse"
+    config = bench.config_home / "yuki"
     config.mkdir(parents=True, exist_ok=True)
     saved = {name: (config / name).read_text() if (config / name).exists() else None for name in ("config.json", "repository")}
     (config / "config.json").write_text(json.dumps({"panelFamily": "blueberry", "updates": {"enableCheck": False, "checkShell": True}}))
@@ -170,7 +170,7 @@ def test_an_answer_that_is_not_one_leaves_the_last(repository, probe):
 @pytest.fixture
 def unchecked(bench, repository):
     """Checking by itself switched off before the shell comes up."""
-    config = bench.config_home / "illogical-impulse" / "config.json"
+    config = bench.config_home / "yuki" / "config.json"
     config.write_text(json.dumps({"panelFamily": "blueberry", "updates": {"enableCheck": False, "checkShell": False}}))
 
 

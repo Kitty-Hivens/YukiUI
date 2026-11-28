@@ -33,7 +33,7 @@ family="$(python3 -c 'import json, sys
 try:
     print(json.load(open(sys.argv[1])).get("panelFamily", ""))
 except Exception:
-    print("")' "${XDG_CONFIG_HOME:-$HOME/.config}/illogical-impulse/config.json" 2>/dev/null)"
+    print("")' "${XDG_CONFIG_HOME:-$HOME/.config}/yuki/config.json" 2>/dev/null)"
 
 open_blueberry() {
     [[ -f "$root/blueberrySettings.qml" ]] || return 1

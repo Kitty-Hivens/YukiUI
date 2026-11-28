@@ -3,4 +3,5 @@
 
 # shellcheck shell=bash
 
+try move_core_confdir
 try rm "${FIRSTRUN_FILE}"

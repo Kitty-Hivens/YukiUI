@@ -182,7 +182,7 @@ the entry is loaded by URL.
 `JsonAdapter` from it, so a plugin describes its settings as data and still gets
 typed properties with change signals.
 
-They live in `~/.config/illogical-impulse/plugins/<id>.json`, not in the shell's
+They live in `~/.config/yuki/plugin-settings/<id>.json`, not in the shell's
 own config. That file's adapter serializes by walking the properties it declares
 and building a fresh object, so a key it does not know about is erased by the
 next write of any setting at all -- and a plugin the shell has never heard of

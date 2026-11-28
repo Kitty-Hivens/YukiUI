@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/illogical-impulse/config.json"
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/yuki/config.json"
 JSON_PATH=".screenRecord.savePath"
 
 # jq prints the string "null" for a key that is not there, and that is not an

@@ -73,7 +73,7 @@ def dock(bench):
     # The probe sets the dock up in the config file every shell on the bench
     # reads, and the window probe placed windows by a floating dock after it.
     # Put back as it was found.
-    config = bench.config_home / "illogical-impulse/config.json"
+    config = bench.config_home / "yuki/config.json"
     before = config.read_bytes() if config.exists() else None
     shell = Shell(bench, probe=PROBE, source=SOURCE, ready=("autoHideProbe", "state"), own_bus=True)
     try:

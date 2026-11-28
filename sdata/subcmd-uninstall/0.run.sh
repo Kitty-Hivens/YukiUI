@@ -16,6 +16,9 @@ pause
 # Undo Step 3
 printf "${STY_CYAN}Undo install step 3...\n${STY_RST}"
 
+# The record of what was installed is read from where it is kept now.
+v move_core_confdir
+
 # Before the files go, not after: disabling reads the unit to find out what it
 # was linked into, and a unit whose file is already gone leaves the link behind
 # pointing at nothing.

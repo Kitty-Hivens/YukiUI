@@ -144,6 +144,38 @@ Singleton {
         }
     }
 
+    // The settings still in the folder of the shell YukiUI grew out of: moved,
+    // then the shell starts again, so everything that reads them finds them.
+    Process {
+        id: legacyCheck
+        command: ["test", "-d", Directories.legacyShellConfig]
+        onExited: exitCode => {
+            if (exitCode !== 0) {
+                configFileView.writeAdapter();
+                return;
+            }
+            console.log("[Config] moving the settings from", Directories.legacyShellConfig, "to", Directories.shellConfig);
+            moveLegacy.running = true;
+        }
+    }
+    Process {
+        id: moveLegacy
+        command: ["bash", Directories.configMoveScriptPath]
+        stderr: StdioCollector {
+            onStreamFinished: {
+                if (text.trim().length > 0)
+                    console.warn("[Config]", text.trim());
+            }
+        }
+        onExited: exitCode => {
+            // Moved or not, whatever is in the new place now is what is read.
+            // Nothing is written as defaults over a move that went half way.
+            if (exitCode !== 0)
+                console.warn("[Config] not everything could be moved, see above");
+            Quickshell.reload(false);
+        }
+    }
+
     FileView {
         id: configFileView
         path: root.filePath
@@ -196,7 +228,10 @@ Singleton {
         }
         onLoadFailed: error => {
             if (error == FileViewError.FileNotFound) {
-                writeAdapter();
+                // Not there, perhaps because it is still where the shell kept
+                // it before. Written as defaults only once that is ruled out:
+                // written first, they would stand in the way of the move.
+                legacyCheck.running = true;
             }
         }
 

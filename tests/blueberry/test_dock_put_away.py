@@ -52,7 +52,7 @@ ShellRoot {
 
 @pytest.fixture
 def dock(desk):
-    config = desk.bench.config_home / "illogical-impulse/config.json"
+    config = desk.bench.config_home / "yuki/config.json"
     before = config.read_bytes() if config.exists() else None
     shell = Shell(desk.bench, probe=PROBE, source=SOURCE, ready=("putAwayProbe", "ready"), own_bus=True)
     try:
