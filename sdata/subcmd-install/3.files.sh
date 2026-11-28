@@ -502,6 +502,8 @@ printf "${STY_CYAN}For suggestions/hints after installation:${STY_RST}\n"
 printf "${STY_CYAN}${STY_UNDERLINE} https://github.com/Kitty-Hivens/YukiUI#configuration ${STY_RST}\n"
 printf "\n"
 
-if [[ -z "${ILLOGICAL_IMPULSE_VIRTUAL_ENV}" ]]; then
-  printf "\n${STY_RED}[$0]: \!! Important \!! : Please ensure environment variable ${STY_RST} \$ILLOGICAL_IMPULSE_VIRTUAL_ENV ${STY_RED} is set to proper value (by default \"~/.local/state/quickshell/.venv\"), or Quickshell config will not work. We have already provided this configuration in ~/.config/hypr/hyprland/env.conf, but you need to ensure it is included in hyprland.conf, and also a restart is needed for applying it.${STY_RST}\n"
+# The scripts fall back to the default place when $YUKI_VIRTUAL_ENV is not set,
+# so what matters is that the environment is there at all.
+if [[ ! -f "$(eval echo "${YUKI_VIRTUAL_ENV:-${XDG_STATE_HOME}/quickshell/.venv}")/bin/activate" ]]; then
+  printf "\n${STY_RED}[$0]: \!! Important \!! : the shell's Python environment is missing from ${STY_RST}${YUKI_VIRTUAL_ENV:-${XDG_STATE_HOME}/quickshell/.venv}${STY_RED}. Run ./setup install-deps to make it, or the shell's Python scripts will not work.${STY_RST}\n"
 fi
