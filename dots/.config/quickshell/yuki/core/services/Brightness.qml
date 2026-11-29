@@ -38,18 +38,23 @@ Singleton {
         const focusedName = Hyprland.focusedMonitor.name;
         const monitor = monitors.find(m => focusedName === m.screen.name);
         if (monitor)
-            monitor.setBrightness(monitor.brightness + 0.05);
+            monitor.fresh(() => monitor.setBrightness(monitor.brightness + 0.05));
     }
 
     function decreaseBrightness(): void {
         const focusedName = Hyprland.focusedMonitor.name;
         const monitor = monitors.find(m => focusedName === m.screen.name);
-        if (monitor && monitor.brightness > 0) 
-            monitor.setBrightness(monitor.brightness - 0.05);
-        // if brightness is 0, then decrease gamma
-        else {
+        if (!monitor) {
             Hyprsunset.setGamma(Hyprsunset.gamma - 5);
+            return;
         }
+        monitor.fresh(() => {
+            if (monitor.brightness > 0)
+                monitor.setBrightness(monitor.brightness - 0.05);
+            // if brightness is 0, then decrease gamma
+            else
+                Hyprsunset.setGamma(Hyprsunset.gamma - 5);
+        });
     }
 
     reloadableId: "brightness"
@@ -113,8 +118,56 @@ Singleton {
         property bool animateChanges: !monitor.isDdc
 
         onBrightnessChanged: {
-            if (!monitor.ready) return;
+            if (!monitor.ready || monitor.reading) return;
             root.brightnessChanged();
+        }
+
+        /**
+         * When the value was last read off the monitor or written to it, in
+         * milliseconds. A monitor over DDC is changed from outside the shell
+         * too, its own buttons, ddcutil, another session, and the shell kept
+         * the value it read at startup: a key press then stepped from that,
+         * and the monitor jumped from where it really was to near the other
+         * end. Read again before acting on it, once it has gone stale.
+         */
+        property real readAt: 0
+        /** A read is under way: what it brings is the monitor's own value,
+         *  which is neither written back nor announced as a change. */
+        property bool reading: false
+        property var afterRead: null
+
+        /** Runs `then` with the value as the monitor has it now. */
+        function fresh(then) {
+            if (!monitor.isDdc || !monitor.ready || Date.now() - monitor.readAt < 3000) {
+                then();
+                return;
+            }
+            monitor.afterRead = then;
+            if (!monitor.reread.running) {
+                monitor.reading = true;
+                monitor.reread.running = true;
+            }
+        }
+
+        readonly property Process reread: Process {
+            command: ["ddcutil", "-b", monitor.busNum, "getvcp", "10", "--brief"]
+            stdout: SplitParser {
+                onRead: data => {
+                    const [, , , current, max] = data.split(" ");
+                    if (isNaN(parseInt(current)) || isNaN(parseInt(max)))
+                        return;
+                    monitor.rawMaxBrightness = parseInt(max);
+                    monitor.brightness = parseInt(current) / monitor.rawMaxBrightness;
+                    monitor.readAt = Date.now();
+                }
+            }
+            onExited: {
+                monitor.reading = false;
+                const then = monitor.afterRead;
+                monitor.afterRead = null;
+                if (then)
+                    then();
+            }
         }
 
         // Only once the value has been read: from the nought it starts at to
@@ -133,7 +186,7 @@ Singleton {
         // opening, and a shell on the test bench wrote it as they came up, and
         // the machine's screen dimmed for a moment each time.
         onMultipliedBrightnessChanged: {
-            if (!monitor.ready)
+            if (!monitor.ready || monitor.reading)
                 return;
             setTimer.restart();
         }
@@ -153,6 +206,7 @@ Singleton {
                     const [, , , current, max] = data.split(" ");
                     monitor.rawMaxBrightness = parseInt(max);
                     monitor.brightness = parseInt(current) / monitor.rawMaxBrightness;
+                    monitor.readAt = Date.now();
                     monitor.ready = true;
                 }
             }
@@ -173,8 +227,13 @@ Singleton {
         function syncBrightness() {
             const brightnessValue = Math.max(monitor.multipliedBrightness, 0);
             if (isDdc) {
-                const rawValueRounded = Math.max(Math.floor(brightnessValue * monitor.rawMaxBrightness), 1);
+                // Nought as nought: a monitor's backlight at its lowest is
+                // still lit, unlike a laptop panel's, which the floor of one
+                // below is for. Held at one here, the shell said 0 and the
+                // monitor stood at 1.
+                const rawValueRounded = Math.max(Math.floor(brightnessValue * monitor.rawMaxBrightness), 0);
                 setProc.exec(["ddcutil", "-b", busNum, "setvcp", "10", rawValueRounded]);
+                monitor.readAt = Date.now();
             } else {
                 const valuePercentNumber = Math.floor(brightnessValue * 100);
                 let valuePercent = `${valuePercentNumber}%`;

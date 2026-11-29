@@ -17,6 +17,12 @@ ExPopup {
     id: root
 
     readonly property var brightness: Brightness.getMonitorForScreen(root.dockWindow.screen)
+    // The slider shows the monitor as it is, not as the shell last saw it:
+    // its own buttons or another program may have moved it since.
+    onOpenChanged: {
+        if (root.open)
+            root.brightness?.fresh(() => {});
+    }
 
     function runTile(key: string) {
         // A tile that acts on the screen has quick settings out of the way first.
