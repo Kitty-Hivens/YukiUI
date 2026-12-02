@@ -13,6 +13,7 @@ import Quickshell.Widgets
 import qs.core
 import qs.core.functions
 import qs.core.services
+import qs.blueberry
 import qs.blueberry.looks
 
 // What lies in the desktop folder, as icons on the wallpaper, the way Windows
@@ -54,6 +55,31 @@ Item {
         ExLooks.spacing.s + (root.dockEdge === "top" ? root.dockRoom : 0),
         root.width - 2 * ExLooks.spacing.s - (root.dockEdge === "left" || root.dockEdge === "right" ? root.dockRoom : 0),
         root.height - 2 * ExLooks.spacing.s - (root.dockEdge === "top" || root.dockEdge === "bottom" ? root.dockRoom : 0))
+    /**
+     * Whether a point lies in the margin windows leave the dock. Nothing there
+     * takes clicks but the wallpaper, under the dock's shadow and the gap the
+     * compositor keeps round windows, so a click meant for the window or the
+     * dock opened the desktop's menu with no desktop in sight. Only while the
+     * dock keeps that room: hidden or put away, or on another screen only,
+     * it keeps none here, and the wallpaper down to the edge is the desktop
+     * like any other.
+     */
+    function inDockMargin(x: real, y: real): bool {
+        if (Config.options.blueberry.dock.autoHide || ExStates.dockPutAway)
+            return false;
+        if (!ExStates.dockWindows.some(dock => dock.screen === root.screenModel))
+            return false;
+        switch (root.dockEdge) {
+        case "top":
+            return y < root.dockRoom;
+        case "left":
+            return x < root.dockRoom;
+        case "right":
+            return x > root.width - root.dockRoom;
+        }
+        return y > root.height - root.dockRoom;
+    }
+
     readonly property int rows: Math.max(1, Math.floor(root.area.height / root.cellHeight))
     readonly property int columns: Math.max(1, Math.floor(root.area.width / root.cellWidth))
 
@@ -890,6 +916,10 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
 
         onPressed: event => {
+            if (root.inDockMargin(event.x, event.y)) {
+                event.accepted = false;
+                return;
+            }
             root.clicked();
             if (event.button === Qt.RightButton) {
                 root.pick([]);
