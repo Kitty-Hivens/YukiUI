@@ -30,6 +30,18 @@ Scope {
 
     readonly property bool keepReady: Config.ready && Config.options.blueberry.keepReady
 
+    /**
+     * Opens or closes it, except that it does not open over a fullscreen
+     * window on the screen in focus. The compositor draws no layer over one,
+     * so Super pressed in a game brought the launcher up unseen, holding the
+     * keyboard the game should have had.
+     */
+    function setOpen(open: bool) {
+        if (open && GameMode.fullscreenOn(Hyprland.focusedMonitor?.name ?? ""))
+            return;
+        ExStates.launcherOpen = open;
+    }
+
     function focusedScreen(): var {
         const focused = Hyprland.focusedMonitor?.name ?? "";
         return Quickshell.screens.find(screen => screen.name === focused) ?? Quickshell.screens[0];
@@ -164,6 +176,11 @@ Scope {
             }
             // Over the dock as well: a click on it, the launcher's own button
             // included, closes the launcher like any other click beside it.
+            // Closed, it takes no clicks at all, on its way out either. The
+            // way out runs on the window's frames, and a window covered by a
+            // fullscreen one gets none: the panel of a launcher that had just
+            // started a game stood unseen in the middle of it, taking the
+            // clicks meant for the game, for as long as the game was up.
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.namespace: "quickshell:launcher"
             WlrLayershell.layer: WlrLayer.Top
@@ -171,7 +188,7 @@ Scope {
             // The whole screen. Holding the keyboard exclusively, the launcher
             // gets no word from the compositor of a click beside it, which is
             // dropped instead, the dock's included, so it takes those clicks
-            // itself and closes. On the way out only the panel takes the pointer.
+            // itself and closes.
             anchors {
                 top: true
                 left: true
@@ -180,21 +197,11 @@ Scope {
             }
             implicitWidth: 1
             implicitHeight: 1
-            mask: ExStates.launcherOpen ? wholeWindow : panel.parked ? nothing : panelOnly
+            mask: ExStates.launcherOpen ? wholeWindow : nothing
 
             Region {
                 id: wholeWindow
                 item: beside
-            }
-            // The panel where it is in sight: sliding behind the dock, the part
-            // cut off took the clicks meant for the dock under it.
-            Region {
-                id: panelOnly
-                item: track
-                Region {
-                    item: surface
-                    intersection: Intersection.Intersect
-                }
             }
             Region {
                 id: nothing
@@ -286,10 +293,10 @@ Scope {
         target: "search"
 
         function toggle(): void {
-            ExStates.launcherOpen = !ExStates.launcherOpen;
+            root.setOpen(!ExStates.launcherOpen);
         }
         function open(): void {
-            ExStates.launcherOpen = true;
+            root.setOpen(true);
         }
         function close(): void {
             ExStates.launcherOpen = false;
@@ -302,7 +309,7 @@ Scope {
     GlobalShortcut {
         name: "searchToggle"
         description: "Toggles the launcher on press"
-        onPressed: ExStates.launcherOpen = !ExStates.launcherOpen
+        onPressed: root.setOpen(!ExStates.launcherOpen)
     }
     GlobalShortcut {
         name: "searchToggleRelease"
@@ -313,7 +320,7 @@ Scope {
                 GlobalStates.superReleaseMightTrigger = true;
                 return;
             }
-            ExStates.launcherOpen = !ExStates.launcherOpen;
+            root.setOpen(!ExStates.launcherOpen);
         }
     }
     GlobalShortcut {

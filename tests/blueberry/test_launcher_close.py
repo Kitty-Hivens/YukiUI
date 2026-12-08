@@ -3,10 +3,16 @@
 Kept ready, which it is unless switched off, the launcher is built a moment
 after the shell comes up and never taken down: closed, its window is parked, a
 point that takes no pointer. Not kept, it shows its way out and then unloads,
-its window taking the pointer only over the panel meanwhile. Its unloading
+its window taking no pointer meanwhile. Its unloading
 waits for the way out to reach its end, so a launcher closed in the moment it
 opened, which never sets out at all, is checked as well as one closed after
 showing.
+
+Over a fullscreen window the compositor draws no layer, and need not give one
+it covers any frames, so a way out run on frames can stop halfway there. The
+launcher does not open over one, and closed under one it takes no clicks,
+whatever its way out is doing. The bench does keep giving it frames, so the
+second of these guards the clicks rather than showing the way out stopped.
 """
 
 import time
@@ -40,6 +46,9 @@ ShellRoot {
             ExStates.launcherOpen = true;
             ExStates.launcherOpen = false;
         }
+        function isOpen(): bool {
+            return ExStates.launcherOpen;
+        }
     }
 }
 """
@@ -50,6 +59,10 @@ def launcher(bench):
     shell = Shell(bench, probe=PROBE, source=SOURCE, ready=("launcherProbe", "ready"))
     try:
         shell.start()
+        # Kept, whatever the test before left in the config: put back as its
+        # probe was stopped, the setting did not always reach the file in time.
+        wait_until(lambda: shell.call("launcherProbe", "ready") == "true", what="the config to be read")
+        shell.call("launcherProbe", "keepReady", "true")
         yield shell
         assert not shell.errors(), "the shell reported errors:\n" + "\n".join(shell.errors())
     finally:
@@ -143,3 +156,41 @@ def test_a_launcher_closed_as_it_opened_goes(bench, unkept):
     unkept.call("launcherProbe", "flick")
     time.sleep(0.3)
     wait_until(lambda: len(launcher_layers(bench)) == 0, timeout=3, what="the launcher's window to go")
+
+
+def make_fullscreen(bench, window):
+    bench.eval(f'hl.dispatch(hl.dsp.window.fullscreen({{ mode = "fullscreen", action = "toggle", window = "address:{window.address}" }}))')
+    window.wait(lambda client: client["fullscreen"] == 2, what="to go fullscreen")
+    # Seen by the shell as well, which reads it off the compositor's workspaces.
+    time.sleep(0.5)
+
+
+def test_it_does_not_open_over_a_fullscreen_window(bench, desk, launcher):
+    wait_until(lambda: parked(bench), timeout=8, what="the launcher to be parked")
+    window = desk.wayland()
+    window.wait(lambda client: desk.active() == client["address"], what="to have the keyboard")
+    make_fullscreen(bench, window)
+    launcher.call("search", "open")
+    time.sleep(0.5)
+    assert launcher.call("launcherProbe", "isOpen") == "false", "the launcher opened unseen over the fullscreen window"
+    assert parked(bench)
+    assert desk.active() == window.address, "the fullscreen window lost the keyboard"
+
+
+def test_a_launcher_closed_under_a_fullscreen_window_takes_no_clicks(bench, desk, launcher):
+    wait_until(lambda: parked(bench), timeout=8, what="the launcher to be parked")
+    window = desk.wayland()
+    window.wait(lambda client: desk.active() == client["address"], what="to have the keyboard")
+    launcher.call("search", "open")
+    wait_until(lambda: full_screen(bench), timeout=3, what="the launcher to take the screen")
+    time.sleep(0.5)
+    # As a game started from it does: it goes fullscreen, and the launcher closes under it.
+    make_fullscreen(bench, window)
+    launcher.call("search", "close")
+    time.sleep(0.5)
+    window.command("clicks")
+    pointer = desk.pointer()
+    # Where the panel stood, in the middle of the screen above the dock.
+    pointer.click(960, 700)
+    time.sleep(0.3)
+    assert window.command("clicks")["clicks"] == 1, "a click where the closed launcher's panel stood did not reach the window"
