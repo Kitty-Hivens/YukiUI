@@ -31,9 +31,10 @@ and three lists of the programs at the top, each entry { name, app, value }:
 
     memoryTop  KiB held in memory itself
     cpuTop     share of the whole processor, all of its cores, from 0 to 1,
-               since the reading before; empty on the first
+               since the reading before; null on the first, which has nothing
+               to compare with, as against empty for nothing busy
     gpuTop     share of the graphics card's busiest engine, from 0 to 1, as
-               gpu_busy.py reckons the card's own; empty on the first
+               gpu_busy.py reckons the card's own; null on the first
 
 A program is an application started in a unit of its own, every process of it
 together, by the app id the unit is named after. Anything else counts by the
@@ -185,6 +186,10 @@ def program(pid, name):
         return name
     if base.rstrip("0123456789.").startswith(INTERPRETERS):
         return script(pid) or base
+    # The shell's binary goes by both names, and a copy started from a
+    # terminal is the same program as the one started in its own unit.
+    if base == "qs":
+        return "quickshell"
     return base
 
 
@@ -317,7 +322,7 @@ def main():
                 if spent > 0:
                     key = owner[pid]
                     busy[key] = busy.get(key, 0.0) + spent / HERTZ / seconds / CORES
-        reading["cpuTop"] = top(busy, BUSY_TOP)
+        reading["cpuTop"] = None if first else top(busy, BUSY_TOP)
         ticks_before = ticks
 
         if now - scanned >= gpu_busy.RESCAN_SECONDS:
@@ -329,7 +334,7 @@ def main():
             for pid, share in gpu_by_pid(files, accounts_before, accounts, seconds).items():
                 key = owner.get(pid, (program(pid, (status(pid) or {}).get("Name", "?").strip()), ""))
                 engines[key] = engines.get(key, 0.0) + share
-        reading["gpuTop"] = top({key: min(1.0, value) for key, value in engines.items()}, BUSY_TOP)
+        reading["gpuTop"] = None if first else top({key: min(1.0, value) for key, value in engines.items()}, BUSY_TOP)
         accounts_before = accounts
         then = now
         first = False

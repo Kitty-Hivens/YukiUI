@@ -153,15 +153,19 @@ ColumnLayout {
         return parts.filter(part => part.kb >= 1024);
     }
 
-    /** The programs behind the reading picked: { name, app, value } and how to write the value. */
+    /**
+     * The programs behind the reading picked, { name, app, value }, or null
+     * while there is no telling yet: who keeps the processor and the card busy
+     * takes two readings to say, and the first is not that nothing is.
+     */
     readonly property var programs: {
         const reading = root.breakdown;
         if (!reading)
-            return [];
+            return null;
         if (root.shown.key === "cpu")
-            return reading.cpuTop ?? [];
+            return reading.cpuTop;
         if (root.shown.key === "gpu")
-            return reading.gpuTop ?? [];
+            return reading.gpuTop;
         // Under the parts there is room for three.
         return (reading.memoryTop ?? []).slice(0, 3);
     }
@@ -423,7 +427,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: root.shown.key === "ram" && root.programs.length > 0
+                    visible: root.shown.key === "ram" && (root.programs?.length ?? 0) > 0
                     Layout.fillWidth: true
                     Layout.topMargin: ExLooks.spacing.xs
                     Layout.bottomMargin: ExLooks.spacing.xs
@@ -440,7 +444,7 @@ ColumnLayout {
                 }
 
                 Repeater {
-                    model: root.programs
+                    model: root.programs ?? []
 
                     RowLayout {
                         id: programRow
@@ -479,9 +483,9 @@ ColumnLayout {
 
                 // Before the first reading, and when nothing is busy enough to name.
                 ExText {
-                    visible: root.shown.key !== "ram" && root.programs.length === 0
+                    visible: root.shown.key !== "ram" && (root.programs?.length ?? 0) === 0
                     Layout.fillWidth: true
-                    text: root.breakdown ? Translation.tr("Nothing is busy") : Translation.tr("Measuring…")
+                    text: root.programs ? Translation.tr("Nothing is busy") : Translation.tr("Measuring…")
                     role: "body"
                     dim: true
                 }
