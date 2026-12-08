@@ -10,21 +10,32 @@ import qs.core.services
 import qs.blueberry.looks
 
 // How hard the machine is working: a tile for each reading, its own last
-// while drawn faintly behind it, and the one picked drawn large under them on
-// a card, as quick settings sets off what is playing. A reading running high
+// while drawn faintly behind it, and under them the one picked, its figure and
+// graph on the left and what is behind it on the right. A reading running high
 // turns from the accent to amber and then to red, on the tiles and the graph.
+//
+// Behind the processor and the card are the programs keeping them busiest.
+// Behind memory is where it went: what programs hold, and the two things no
+// list of processes shows, the graphics driver's buffers and spare pages and
+// the swap zram keeps compressed in memory, both taken straight from the
+// system. Both sides keep one height whatever is picked, so switching readings
+// does not move the widget.
 //
 // The graphics card is shown by how busy it is: where the driver says so, and
 // for Intel's, which do not, by the kernel's accounts of each program's time on
 // its engines, with the clock beside it. A card that says neither is left out.
-// How many frames a game
-// draws is the game's to say, through an overlay inside it, and the shell
-// cannot see it.
+// How many frames a game draws is the game's to say, through an overlay inside
+// it, and the shell cannot see it.
 ColumnLayout {
     id: root
 
-    /** The widget is on screen, and the card is read only then. */
+    /** The widget is on screen, and the card and the breakdown are read only then. */
     property bool watching: false
+
+    /** How wide the side with what is behind a reading is. */
+    readonly property real sideWidth: 256
+    /** How tall the figure and the side under the tiles are, for every reading. */
+    readonly property real panelHeight: 272
 
     // Counted in once and out once. The widget turns visible while it is
     // still being built, so a change and the completion both arrive for it.
@@ -34,29 +45,25 @@ ColumnLayout {
             return;
         root.counted = root.watching;
         ResourceUsage.gpuWatchers += root.counted ? 1 : -1;
+        ResourceUsage.breakdownWatchers += root.counted ? 1 : -1;
     }
     onWatchingChanged: root.count()
-    Component.onCompleted: {
-        root.count();
-        root.countMemory();
-    }
+    Component.onCompleted: root.count()
     Component.onDestruction: {
-        if (root.counted)
+        if (root.counted) {
             ResourceUsage.gpuWatchers--;
-        if (root.memoryCounted)
-            ResourceUsage.memoryWatchers--;
+            ResourceUsage.breakdownWatchers--;
+        }
     }
 
-    // Where the memory went is read only while memory is the reading shown.
-    readonly property bool readingMemory: root.watching && root.shown.key === "ram"
-    property bool memoryCounted: false
-    function countMemory() {
-        if (root.readingMemory === root.memoryCounted)
-            return;
-        root.memoryCounted = root.readingMemory;
-        ResourceUsage.memoryWatchers += root.memoryCounted ? 1 : -1;
+    function percent(value: real): string {
+        return `${Math.round(value * 100)}%`;
     }
-    onReadingMemoryChanged: root.countMemory()
+
+    /** A program's share, which below one per cent is not worth a figure. */
+    function share(value: real): string {
+        return value < 0.005 ? "<1%" : root.percent(value);
+    }
 
     /**
      * An amount of memory given in KiB, in gigabytes from a thousand megabytes
@@ -66,41 +73,6 @@ ColumnLayout {
         if (kb >= 1000 * 1024)
             return Translation.tr("%1 GB").arg((kb / (1024 * 1024)).toFixed(1));
         return Translation.tr("%1 MB").arg(Math.round(kb / 1024));
-    }
-
-    /**
-     * What the memory in use is made of, in the order the bar draws it. Most
-     * of what is in use on a machine with integrated graphics and zram is in
-     * the two places no list of processes shows: the graphics driver takes its
-     * buffers, and keeps the pages freed of them, straight from the system,
-     * and zram keeps the swap it compresses in memory too.
-     *
-     * Coloured as a categorical set, the first four slots in the order they
-     * were validated in for colour blindness, each stepped for its theme, with
-     * the rest a neutral grey: the amber the tiles turn under load is a
-     * warning, and none of these is one.
-     */
-    readonly property var memoryParts: {
-        const reading = ResourceUsage.memoryBreakdown;
-        if (!reading)
-            return [];
-        const dark = ExLooks.dark;
-        const parts = [
-            { name: Translation.tr("Programs"), kb: reading.programs, color: dark ? "#338ced" : "#257de0", note: "" },
-            { name: Translation.tr("Graphics"), kb: reading.graphics, color: dark ? "#e76624" : "#f47230",
-                note: Translation.tr("Including the driver's spare pages") },
-            { name: Translation.tr("Compressed swap"), kb: reading.swap, color: dark ? "#00a888" : "#00b894",
-                note: reading.swapHeld > 0 ? Translation.tr("Holds %1 swapped out").arg(root.amount(reading.swapHeld)) : "" },
-            { name: Translation.tr("Kernel"), kb: reading.kernel, color: dark ? "#d28e05" : "#f2a600", note: "" },
-            { name: Translation.tr("Cache and other"), kb: reading.other, color: ExLooks.colors.textDim, note: "" }
-        ];
-        // Under a megabyte is nothing to draw or to name.
-        return parts.filter(part => part.kb >= 1024);
-    }
-    readonly property var memoryTop: ResourceUsage.memoryBreakdown?.top ?? []
-
-    function percent(value: real): string {
-        return `${Math.round(value * 100)}%`;
     }
 
     /** The colour a load is drawn in: the accent, amber past 60%, red past 85%. */
@@ -114,6 +86,8 @@ ColumnLayout {
 
     // Every reading comes at the interval the settings give.
     readonly property real slowInterval: ResourceUsage.updateInterval
+
+    readonly property var breakdown: ResourceUsage.breakdown
 
     readonly property var readings: {
         const list = [{
@@ -153,6 +127,47 @@ ColumnLayout {
     }
     readonly property var shown: root.readings.find(reading => reading.key === Persistent.states.gameBar.performanceShown) ?? root.readings[0]
     readonly property color shownInk: root.loadColor(root.shown.load)
+
+    /**
+     * What the memory in use is made of, largest first among what programs
+     * and the system take, then the rest. Each says what it is when the
+     * pointer rests on it.
+     */
+    readonly property var memoryParts: {
+        const reading = root.breakdown;
+        if (!reading)
+            return [];
+        const parts = [
+            { name: Translation.tr("Programs"), kb: reading.programs,
+                note: Translation.tr("What the programs hold themselves") },
+            { name: Translation.tr("Graphics"), kb: reading.graphics,
+                note: Translation.tr("Buffers of windows and programs, and pages the driver keeps for reuse and gives back when memory runs short") },
+            { name: Translation.tr("Compressed swap"), kb: reading.swap,
+                note: Translation.tr("Holds %1 swapped out, compressed").arg(root.amount(reading.swapHeld)) },
+            { name: Translation.tr("Kernel"), kb: reading.kernel,
+                note: Translation.tr("The kernel's own: page tables, stacks, caches it cannot drop") }
+        ].sort((a, b) => b.kb - a.kb);
+        parts.push({ name: Translation.tr("Cache and other"), kb: reading.other,
+            note: Translation.tr("Cache that cannot be dropped now, and the rest") });
+        // Under a megabyte is nothing to show.
+        return parts.filter(part => part.kb >= 1024);
+    }
+
+    /** The programs behind the reading picked: { name, app, value } and how to write the value. */
+    readonly property var programs: {
+        const reading = root.breakdown;
+        if (!reading)
+            return [];
+        if (root.shown.key === "cpu")
+            return reading.cpuTop ?? [];
+        if (root.shown.key === "gpu")
+            return reading.gpuTop ?? [];
+        // Under the parts there is room for three.
+        return (reading.memoryTop ?? []).slice(0, 3);
+    }
+    function programValue(value: real): string {
+        return root.shown.key === "ram" ? root.amount(value) : root.share(value);
+    }
 
     Layout.fillWidth: true
     spacing: ExLooks.spacing.s
@@ -242,271 +257,237 @@ ColumnLayout {
         }
     }
 
-    Rectangle {
+    RowLayout {
         Layout.fillWidth: true
-        implicitHeight: graphColumn.implicitHeight + 2 * ExLooks.spacing.m
-        radius: ExLooks.radius.tile
-        color: ExLooks.colors.glassSunken
+        Layout.preferredHeight: root.panelHeight
+        spacing: ExLooks.spacing.s
 
-        ColumnLayout {
-            id: graphColumn
+        // The reading picked: its figure, and its graph between its scale.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: ExLooks.radius.tile
+            color: ExLooks.colors.glassSunken
 
-            x: ExLooks.spacing.m
-            y: ExLooks.spacing.m
-            width: parent.width - 2 * ExLooks.spacing.m
-            spacing: ExLooks.spacing.xs
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: ExLooks.spacing.m
+                spacing: ExLooks.spacing.xs
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: ExLooks.spacing.s
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: ExLooks.spacing.s
 
-                // Large and light, as the lock screen sets its clock.
-                ExText {
-                    text: root.shown.value
-                    font.pixelSize: 40
-                    font.weight: 300
-                    font.features: ({ "tnum": 1 })
-                    color: root.shownInk
+                    // Large and light, as the lock screen sets its clock.
+                    ExText {
+                        text: root.shown.value
+                        font.pixelSize: 40
+                        font.weight: 300
+                        font.features: ({ "tnum": 1 })
+                        color: root.shownInk
 
-                    Behavior on color {
-                        ColorAnimation { duration: ExLooks.motion.normal }
+                        Behavior on color {
+                            ColorAnimation { duration: ExLooks.motion.normal }
+                        }
+                    }
+                    ExText {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignBottom
+                        Layout.bottomMargin: 8
+                        text: root.shown.detail
+                        role: "caption"
+                        dim: true
+                        elide: Text.ElideRight
                     }
                 }
-                ExText {
+
+                // The top and the bottom on the right, how far it reaches back
+                // under it. A history still filling is spread over the whole
+                // width, and says how far back it really goes.
+                Item {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignBottom
-                    Layout.bottomMargin: 8
-                    text: root.shown.detail
-                    role: "caption"
-                    dim: true
-                    elide: Text.ElideRight
-                }
-            }
+                    Layout.fillHeight: true
 
-            // The graph between its scale: the top and the bottom on the
-            // right, how far it reaches back under it. A history still
-            // filling is spread over the whole width, and says how far back
-            // it really goes.
-            Item {
-                Layout.fillWidth: true
-                implicitHeight: 96 + ExLooks.spacing.xs + scaleLength.implicitHeight
+                    ExGameBarGraph {
+                        id: graph
 
-                ExGameBarGraph {
-                    id: graph
+                        width: parent.width - scaleTop.implicitWidth - ExLooks.spacing.s
+                        height: parent.height - scaleLength.implicitHeight - ExLooks.spacing.xs
+                        values: root.shown.history
+                        points: Math.max(2, root.shown.history.length)
+                        ink: root.shownInk
+                    }
+                    // The floor of the graph.
+                    Rectangle {
+                        y: graph.height - 1
+                        width: graph.width
+                        height: 1
+                        color: ExLooks.colors.border
+                    }
+                    ExText {
+                        id: scaleTop
 
-                    width: parent.width - scaleTop.implicitWidth - ExLooks.spacing.s
-                    height: 96
-                    values: root.shown.history
-                    points: Math.max(2, root.shown.history.length)
-                    ink: root.shownInk
-                }
-                // The floor of the graph.
-                Rectangle {
-                    y: graph.height - 1
-                    width: graph.width
-                    height: 1
-                    color: ExLooks.colors.border
-                }
-                ExText {
-                    id: scaleTop
+                        anchors.right: parent.right
+                        y: -2
+                        text: "100"
+                        role: "caption"
+                        dim: true
+                        font.features: ({ "tnum": 1 })
+                    }
+                    ExText {
+                        anchors.right: parent.right
+                        y: graph.height - implicitHeight + 2
+                        text: "0"
+                        role: "caption"
+                        dim: true
+                    }
+                    ExText {
+                        id: scaleLength
 
-                    anchors.right: parent.right
-                    y: -2
-                    text: "100"
-                    role: "caption"
-                    dim: true
-                    font.features: ({ "tnum": 1 })
-                }
-                ExText {
-                    anchors.right: parent.right
-                    y: graph.height - implicitHeight + 2
-                    text: "0"
-                    role: "caption"
-                    dim: true
-                }
-                ExText {
-                    id: scaleLength
-
-                    anchors.bottom: parent.bottom
-                    visible: root.shown.history.length > 1
-                    text: Translation.tr("%1 seconds").arg(Math.round((root.shown.history.length - 1) * root.shown.interval / 1000))
-                    role: "caption"
-                    dim: true
+                        anchors.bottom: parent.bottom
+                        visible: root.shown.history.length > 1
+                        text: Translation.tr("%1 seconds").arg(Math.round((root.shown.history.length - 1) * root.shown.interval / 1000))
+                        role: "caption"
+                        dim: true
+                    }
                 }
             }
         }
-    }
 
-    // Where the memory in use went, under its graph: a thin bar of the whole
-    // memory, the parts in use from its start and what is free left as the
-    // track, then the parts by name and amount, and the programs holding the
-    // most, an application once however many processes it runs.
-    Rectangle {
-        visible: root.shown.key === "ram" && root.memoryParts.length > 0
-        Layout.fillWidth: true
-        implicitHeight: breakdownColumn.implicitHeight + 2 * ExLooks.spacing.m
-        radius: ExLooks.radius.tile
-        color: ExLooks.colors.glassSunken
+        // What is behind the reading picked.
+        Rectangle {
+            Layout.preferredWidth: root.sideWidth
+            Layout.fillHeight: true
+            radius: ExLooks.radius.tile
+            color: ExLooks.colors.glassSunken
 
-        ColumnLayout {
-            id: breakdownColumn
-
-            x: ExLooks.spacing.m
-            y: ExLooks.spacing.m
-            width: parent.width - 2 * ExLooks.spacing.m
-            spacing: ExLooks.spacing.s
-
-            // Each part a pill of its share of all the memory, two pixels of
-            // the card between them, and the track after the last for what is
-            // free.
-            Item {
-                id: bar
-
-                readonly property real gap: 2
-                readonly property real total: ResourceUsage.memoryBreakdown?.total ?? 0
-                /** Where each part starts and how long it is, and where the track starts. */
-                readonly property var layout: {
-                    const shown = root.memoryParts;
-                    const room = bar.width - bar.gap * shown.length;
-                    const spans = [];
-                    let at = 0;
-                    for (const part of shown) {
-                        const length = bar.total > 0 ? Math.max(bar.height, room * part.kb / bar.total) : 0;
-                        spans.push({ x: at, width: length, color: part.color });
-                        at += length + bar.gap;
-                    }
-                    return { spans: spans, trackFrom: at };
-                }
-
-                Layout.fillWidth: true
-                Layout.topMargin: ExLooks.spacing.xs
-                implicitHeight: 8
-
-                Rectangle {
-                    visible: bar.layout.trackFrom < bar.width - bar.height
-                    x: bar.layout.trackFrom
-                    width: bar.width - bar.layout.trackFrom
-                    height: bar.height
-                    radius: height / 2
-                    color: ExLooks.colors.sliderTrack
-                }
-                Repeater {
-                    model: bar.layout.spans
-
-                    Rectangle {
-                        required property var modelData
-                        x: modelData.x
-                        width: modelData.width
-                        height: bar.height
-                        radius: height / 2
-                        color: modelData.color
-                    }
-                }
-            }
-
-            // The parts by name, in the bar's order, each with its amount.
             ColumnLayout {
-                Layout.fillWidth: true
-                spacing: ExLooks.spacing.xs
+                anchors.fill: parent
+                anchors.margins: ExLooks.spacing.m
+                spacing: ExLooks.spacing.s
 
+                // Memory by where it went: each part with its amount, and under
+                // it its share of all the memory, as one colour against a track.
                 Repeater {
-                    model: root.memoryParts
+                    model: root.shown.key === "ram" ? root.memoryParts : []
 
-                    delegate: Item {
-                        id: legendRow
+                    Item {
+                        id: part
 
                         required property var modelData
+                        readonly property real total: root.breakdown?.total ?? 0
 
                         Layout.fillWidth: true
-                        implicitHeight: legendLine.implicitHeight
+                        implicitHeight: partName.implicitHeight + 4 + 4
 
-                        RowLayout {
-                            id: legendLine
+                        HoverHandler {
+                            id: partHover
+                        }
+                        ExTooltip {
+                            visible: partHover.hovered
+                            title: part.modelData.name
+                            detail: part.modelData.note
+                        }
 
+                        ExText {
+                            id: partName
+
+                            width: parent.width - partAmount.implicitWidth - ExLooks.spacing.s
+                            text: part.modelData.name
+                            role: "label"
+                            elide: Text.ElideRight
+                        }
+                        ExText {
+                            id: partAmount
+
+                            anchors.right: parent.right
+                            text: root.amount(part.modelData.kb)
+                            role: "label"
+                            font.features: ({ "tnum": 1 })
+                        }
+                        Rectangle {
+                            y: parent.height - height
                             width: parent.width
-                            spacing: ExLooks.spacing.s
+                            height: 4
+                            radius: 2
+                            color: ExLooks.colors.sliderTrack
 
                             Rectangle {
-                                Layout.alignment: Qt.AlignTop
-                                Layout.topMargin: 5
-                                implicitWidth: 8
-                                implicitHeight: 8
-                                radius: 4
-                                color: legendRow.modelData.color
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 0
-
-                                ExText {
-                                    Layout.fillWidth: true
-                                    text: legendRow.modelData.name
-                                    role: "label"
-                                    elide: Text.ElideRight
-                                }
-                                ExText {
-                                    Layout.fillWidth: true
-                                    visible: legendRow.modelData.note.length > 0
-                                    text: legendRow.modelData.note
-                                    role: "caption"
-                                    dim: true
-                                    wrapMode: Text.Wrap
-                                }
-                            }
-                            ExText {
-                                Layout.alignment: Qt.AlignTop
-                                text: root.amount(legendRow.modelData.kb)
-                                role: "label"
-                                font.features: ({ "tnum": 1 })
+                                width: part.total > 0 ? Math.max(height, parent.width * part.modelData.kb / part.total) : 0
+                                height: parent.height
+                                radius: 2
+                                color: ExLooks.colors.accent
                             }
                         }
                     }
                 }
-            }
 
-            // The programs holding the most.
-            ExText {
-                visible: root.memoryTop.length > 0
-                Layout.fillWidth: true
-                Layout.topMargin: ExLooks.spacing.s
-                text: Translation.tr("Holding the most")
-                role: "caption"
-                dim: true
-            }
-            Repeater {
-                model: root.memoryTop
-
-                RowLayout {
-                    id: programRow
-
-                    required property var modelData
-                    // The shell itself runs as quickshell, and is YukiUI to whoever reads this.
-                    readonly property var entry: programRow.modelData.name === "quickshell" ? null : AppSearch.entryFor(programRow.modelData.app || programRow.modelData.name)
-
+                Rectangle {
+                    visible: root.shown.key === "ram" && root.programs.length > 0
                     Layout.fillWidth: true
-                    spacing: ExLooks.spacing.s
+                    Layout.topMargin: ExLooks.spacing.xs
+                    Layout.bottomMargin: ExLooks.spacing.xs
+                    implicitHeight: 1
+                    color: ExLooks.colors.border
+                }
 
-                    Image {
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
-                        sourceSize: Qt.size(40, 40)
-                        asynchronous: true
-                        source: programRow.modelData.name === "quickshell"
-                            ? Quickshell.iconPath("preferences-desktop-theme", "application-x-executable")
-                            : AppSearch.iconFor(programRow.modelData.app || programRow.modelData.name)
-                    }
-                    ExText {
+                ExText {
+                    visible: root.shown.key !== "ram"
+                    Layout.fillWidth: true
+                    text: root.shown.key === "gpu" ? Translation.tr("Keeping the card busiest") : Translation.tr("Keeping the processor busiest")
+                    role: "caption"
+                    dim: true
+                }
+
+                Repeater {
+                    model: root.programs
+
+                    RowLayout {
+                        id: programRow
+
+                        required property var modelData
+                        // The shell itself runs as quickshell, and is YukiUI to whoever reads this.
+                        readonly property bool shell: programRow.modelData.name === "quickshell"
+                        readonly property var entry: programRow.shell ? null : AppSearch.entryFor(programRow.modelData.app || programRow.modelData.name)
+
                         Layout.fillWidth: true
-                        text: programRow.modelData.name === "quickshell" ? "YukiUI"
-                            : (programRow.entry?.name || programRow.modelData.name)
-                        role: "body"
-                        elide: Text.ElideRight
+                        Layout.preferredHeight: 22
+                        spacing: ExLooks.spacing.s
+
+                        Image {
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 18
+                            sourceSize: Qt.size(36, 36)
+                            asynchronous: true
+                            source: programRow.shell
+                                ? Quickshell.iconPath("preferences-desktop-theme", "application-x-executable")
+                                : AppSearch.iconFor(programRow.modelData.app || programRow.modelData.name)
+                        }
+                        ExText {
+                            Layout.fillWidth: true
+                            text: programRow.shell ? "YukiUI" : (programRow.entry?.name || programRow.modelData.name)
+                            role: "body"
+                            elide: Text.ElideRight
+                        }
+                        ExText {
+                            text: root.programValue(programRow.modelData.value)
+                            role: "label"
+                            font.features: ({ "tnum": 1 })
+                        }
                     }
-                    ExText {
-                        text: root.amount(programRow.modelData.kb)
-                        role: "label"
-                        font.features: ({ "tnum": 1 })
-                    }
+                }
+
+                // Before the first reading, and when nothing is busy enough to name.
+                ExText {
+                    visible: root.shown.key !== "ram" && root.programs.length === 0
+                    Layout.fillWidth: true
+                    text: root.breakdown ? Translation.tr("Nothing is busy") : Translation.tr("Measuring…")
+                    role: "body"
+                    dim: true
+                }
+
+                Item {
+                    Layout.fillHeight: true
                 }
             }
         }

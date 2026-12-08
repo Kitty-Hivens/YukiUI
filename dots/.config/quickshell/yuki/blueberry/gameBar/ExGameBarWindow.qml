@@ -134,6 +134,8 @@ PanelWindow {
             shown: stage.presented
             title: Translation.tr("Performance")
             glyph: "monitoring"
+            // The figure and what is behind it, side by side.
+            contentWidth: 596
             defaultX: stage.width - performance.width - ExLooks.spacing.xl
             defaultY: stage.widgetsTop
 

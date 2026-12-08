@@ -75,31 +75,33 @@ Singleton {
             root.gpuUsageHistory = [];
     }
     /**
-     * Where the memory in use went: what programs hold, what the graphics
-     * driver and zram take from the system, the kernel's own, and the
-     * programs holding the most. The last of these walks every control group,
-     * so it is read only while someone is looking, as storage is.
+     * What is behind the readings: where the memory in use went, what the
+     * graphics driver and zram take from the system as well as what programs
+     * hold, and which programs hold the most memory and keep the processor
+     * and the card busiest. It walks every control group and process, so it
+     * is read only while someone is looking, as storage is.
      *
-     * Each reading is memory_breakdown.py's, in KiB: used, total, programs,
-     * graphics, swap (what zram takes), swapHeld (what it keeps in that),
-     * kernel, other, and top, a list of { name, app, kb }. Null before the
-     * first reading and while nobody is looking.
+     * Each reading is resource_breakdown.py's, amounts in KiB: used, total,
+     * programs, graphics, swap (what zram takes), swapHeld (what it keeps in
+     * that), kernel, other, and memoryTop, cpuTop and gpuTop, lists of
+     * { name, app, value }. Null before the first reading and while nobody is
+     * looking.
      */
-    property int memoryWatchers: 0
-    property var memoryBreakdown: null
-    onMemoryWatchersChanged: {
-        if (root.memoryWatchers <= 0)
-            root.memoryBreakdown = null;
+    property int breakdownWatchers: 0
+    property var breakdown: null
+    onBreakdownWatchersChanged: {
+        if (root.breakdownWatchers <= 0)
+            root.breakdown = null;
     }
 
     Process {
-        id: memoryBreakdownProc
-        running: root.memoryWatchers > 0
-        command: ["python3", "-I", FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/system/memory_breakdown.py")), String(root.updateInterval / 1000)]
+        id: breakdownProc
+        running: root.breakdownWatchers > 0
+        command: ["python3", "-I", FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/system/resource_breakdown.py")), String(root.updateInterval / 1000)]
         stdout: SplitParser {
             onRead: line => {
                 try {
-                    root.memoryBreakdown = JSON.parse(line);
+                    root.breakdown = JSON.parse(line);
                 } catch (error) {}
             }
         }

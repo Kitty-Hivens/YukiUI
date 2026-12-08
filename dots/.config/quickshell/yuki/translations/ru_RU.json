@@ -1815,9 +1815,15 @@
   "Programs": "Программы",
   "Compressed swap": "Сжатый своп",
   "Cache and other": "Кэш и прочее",
-  "Holds %1 swapped out": "Хранит %1 вытесненного",
-  "Holding the most": "Больше всего держат",
   "%1 GB": "%1 ГБ",
   "%1 MB": "%1 МБ",
-  "Including the driver's spare pages": "В том числе запас драйвера"
+  "What the programs hold themselves": "Память, которую держат сами программы",
+  "Buffers of windows and programs, and pages the driver keeps for reuse and gives back when memory runs short": "Буферы окон и программ и страницы, которые драйвер держит про запас и отдаёт при нехватке памяти",
+  "Holds %1 swapped out, compressed": "Хранит %1 вытесненного, в сжатом виде",
+  "The kernel's own: page tables, stacks, caches it cannot drop": "Собственная память ядра: таблицы страниц, стеки, кэши, которые нельзя сбросить",
+  "Cache that cannot be dropped now, and the rest": "Кэш, который сейчас нельзя сбросить, и прочее",
+  "Keeping the card busiest": "Больше всего грузят видеокарту",
+  "Keeping the processor busiest": "Больше всего грузят процессор",
+  "Nothing is busy": "Ничего не нагружено",
+  "Measuring…": "Считаем…"
 }

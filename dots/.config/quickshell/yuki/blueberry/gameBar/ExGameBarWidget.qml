@@ -9,7 +9,8 @@ import qs.blueberry.looks
 // A widget of the game bar: a panel as the dock's flyouts are, with its name
 // along the top, moved by dragging the name and closed from there. Its
 // contents go under the name. Where it is left is kept, and it comes back
-// there, held on the screen. Every widget is as wide as the others.
+// there, held on the screen. Every widget is as wide as the others, unless it
+// sets what it holds side by side.
 Item {
     id: frame
 
@@ -21,8 +22,8 @@ Item {
     property real defaultX: 0
     property real defaultY: 0
 
-    /** How wide what a widget holds is, the same for all of them. */
-    readonly property real contentWidth: 336
+    /** How wide what a widget holds is, the same for all of them unless one says otherwise. */
+    property real contentWidth: 336
 
     /** Its place among the widgets coming in, each a moment after the one before. */
     property int order: 0
