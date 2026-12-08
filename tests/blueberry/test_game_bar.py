@@ -81,6 +81,15 @@ ShellRoot {
         function gpuWatchers(): int {
             return ResourceUsage.gpuWatchers;
         }
+        function showReading(key: string): void {
+            Persistent.states.gameBar.performanceShown = key;
+        }
+        function memoryWatchers(): int {
+            return ResourceUsage.memoryWatchers;
+        }
+        function memoryReading(): string {
+            return ResourceUsage.memoryBreakdown ? JSON.stringify(ResourceUsage.memoryBreakdown) : "";
+        }
     }
 }
 """
@@ -231,3 +240,23 @@ def test_the_card_is_read_only_while_the_readings_are_shown(bench, desk, bar):
     wait_until(lambda: bar.call("gameBarProbe", "gpuWatchers") == "1", what="the card to be read again")
     bar.call("gameBar", "close")
     wait_until(lambda: bar.call("gameBarProbe", "gpuWatchers") == "0", what="the card to stop being read with the bar gone")
+
+
+def test_memory_is_broken_down_only_while_it_is_the_reading_shown(bench, desk, bar):
+    bar.call("gameBarProbe", "showReading", "cpu")
+    open_bar(bench, bar)
+    assert bar.call("gameBarProbe", "memoryWatchers") == "0", "memory was broken down with the processor shown"
+    bar.call("gameBarProbe", "showReading", "ram")
+    wait_until(lambda: bar.call("gameBarProbe", "memoryWatchers") == "1", what="memory to be broken down once it is shown")
+    reading = json.loads(wait_until(lambda: bar.call("gameBarProbe", "memoryReading"), what="a breakdown of memory"))
+    parts = reading["programs"] + reading["graphics"] + reading["swap"] + reading["kernel"] + reading["other"]
+    # The rest is what is left of what is in use once the named parts are
+    # taken out, so the parts add up to it, past it only where those alone go over.
+    assert parts >= reading["used"] > 0
+    assert reading["top"] and all(entry["kb"] > 0 and entry["name"] for entry in reading["top"])
+    bar.call("gameBarProbe", "showReading", "cpu")
+    wait_until(lambda: bar.call("gameBarProbe", "memoryWatchers") == "0", what="memory to stop being broken down")
+    bar.call("gameBarProbe", "showReading", "ram")
+    wait_until(lambda: bar.call("gameBarProbe", "memoryWatchers") == "1", what="memory to be broken down again")
+    bar.call("gameBar", "close")
+    wait_until(lambda: bar.call("gameBarProbe", "memoryWatchers") == "0", what="memory to stop being broken down with the bar gone")

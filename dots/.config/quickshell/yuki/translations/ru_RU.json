@@ -1811,5 +1811,13 @@
   "Release %1: %2 changes": "Релиз %1: изменений %2",
   "There is no release to follow yet": "Пока не вышло ни одного релиза",
   "Choose Development to follow every change until the first release comes out.": "Выберите «Разработку», чтобы получать каждое изменение, пока не выйдет первый релиз.",
-  "%1, development": "%1, разработка"
+  "%1, development": "%1, разработка",
+  "Programs": "Программы",
+  "Compressed swap": "Сжатый своп",
+  "Cache and other": "Кэш и прочее",
+  "Holds %1 swapped out": "Хранит %1 вытесненного",
+  "Holding the most": "Больше всего держат",
+  "%1 GB": "%1 ГБ",
+  "%1 MB": "%1 МБ",
+  "Including the driver's spare pages": "В том числе запас драйвера"
 }

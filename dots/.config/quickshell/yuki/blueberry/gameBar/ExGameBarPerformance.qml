@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 
 import qs.core
 import qs.core.services
@@ -35,11 +36,68 @@ ColumnLayout {
         ResourceUsage.gpuWatchers += root.counted ? 1 : -1;
     }
     onWatchingChanged: root.count()
-    Component.onCompleted: root.count()
+    Component.onCompleted: {
+        root.count();
+        root.countMemory();
+    }
     Component.onDestruction: {
         if (root.counted)
             ResourceUsage.gpuWatchers--;
+        if (root.memoryCounted)
+            ResourceUsage.memoryWatchers--;
     }
+
+    // Where the memory went is read only while memory is the reading shown.
+    readonly property bool readingMemory: root.watching && root.shown.key === "ram"
+    property bool memoryCounted: false
+    function countMemory() {
+        if (root.readingMemory === root.memoryCounted)
+            return;
+        root.memoryCounted = root.readingMemory;
+        ResourceUsage.memoryWatchers += root.memoryCounted ? 1 : -1;
+    }
+    onReadingMemoryChanged: root.countMemory()
+
+    /**
+     * An amount of memory given in KiB, in gigabytes from a thousand megabytes
+     * up, so a list does not show 1015 MB beside 1.3 GB, and megabytes below.
+     */
+    function amount(kb: real): string {
+        if (kb >= 1000 * 1024)
+            return Translation.tr("%1 GB").arg((kb / (1024 * 1024)).toFixed(1));
+        return Translation.tr("%1 MB").arg(Math.round(kb / 1024));
+    }
+
+    /**
+     * What the memory in use is made of, in the order the bar draws it. Most
+     * of what is in use on a machine with integrated graphics and zram is in
+     * the two places no list of processes shows: the graphics driver takes its
+     * buffers, and keeps the pages freed of them, straight from the system,
+     * and zram keeps the swap it compresses in memory too.
+     *
+     * Coloured as a categorical set, the first four slots in the order they
+     * were validated in for colour blindness, each stepped for its theme, with
+     * the rest a neutral grey: the amber the tiles turn under load is a
+     * warning, and none of these is one.
+     */
+    readonly property var memoryParts: {
+        const reading = ResourceUsage.memoryBreakdown;
+        if (!reading)
+            return [];
+        const dark = ExLooks.dark;
+        const parts = [
+            { name: Translation.tr("Programs"), kb: reading.programs, color: dark ? "#338ced" : "#257de0", note: "" },
+            { name: Translation.tr("Graphics"), kb: reading.graphics, color: dark ? "#e76624" : "#f47230",
+                note: Translation.tr("Including the driver's spare pages") },
+            { name: Translation.tr("Compressed swap"), kb: reading.swap, color: dark ? "#00a888" : "#00b894",
+                note: reading.swapHeld > 0 ? Translation.tr("Holds %1 swapped out").arg(root.amount(reading.swapHeld)) : "" },
+            { name: Translation.tr("Kernel"), kb: reading.kernel, color: dark ? "#d28e05" : "#f2a600", note: "" },
+            { name: Translation.tr("Cache and other"), kb: reading.other, color: ExLooks.colors.textDim, note: "" }
+        ];
+        // Under a megabyte is nothing to draw or to name.
+        return parts.filter(part => part.kb >= 1024);
+    }
+    readonly property var memoryTop: ResourceUsage.memoryBreakdown?.top ?? []
 
     function percent(value: real): string {
         return `${Math.round(value * 100)}%`;
@@ -87,7 +145,7 @@ ColumnLayout {
             value: ResourceUsage.ready ? root.percent(ResourceUsage.memoryUsedPercentage) : "--",
             load: ResourceUsage.memoryUsedPercentage,
             detail: ResourceUsage.ready
-                ? Translation.tr("%1 of %2").arg(ResourceUsage.kbToGbString(ResourceUsage.memoryUsed)).arg(ResourceUsage.maxAvailableMemoryString) : "",
+                ? Translation.tr("%1 of %2").arg(root.amount(ResourceUsage.memoryUsed)).arg(root.amount(ResourceUsage.memoryTotal)) : "",
             history: ResourceUsage.memoryUsageHistory,
             interval: root.slowInterval
         });
@@ -274,6 +332,181 @@ ColumnLayout {
                     text: Translation.tr("%1 seconds").arg(Math.round((root.shown.history.length - 1) * root.shown.interval / 1000))
                     role: "caption"
                     dim: true
+                }
+            }
+        }
+    }
+
+    // Where the memory in use went, under its graph: a thin bar of the whole
+    // memory, the parts in use from its start and what is free left as the
+    // track, then the parts by name and amount, and the programs holding the
+    // most, an application once however many processes it runs.
+    Rectangle {
+        visible: root.shown.key === "ram" && root.memoryParts.length > 0
+        Layout.fillWidth: true
+        implicitHeight: breakdownColumn.implicitHeight + 2 * ExLooks.spacing.m
+        radius: ExLooks.radius.tile
+        color: ExLooks.colors.glassSunken
+
+        ColumnLayout {
+            id: breakdownColumn
+
+            x: ExLooks.spacing.m
+            y: ExLooks.spacing.m
+            width: parent.width - 2 * ExLooks.spacing.m
+            spacing: ExLooks.spacing.s
+
+            // Each part a pill of its share of all the memory, two pixels of
+            // the card between them, and the track after the last for what is
+            // free.
+            Item {
+                id: bar
+
+                readonly property real gap: 2
+                readonly property real total: ResourceUsage.memoryBreakdown?.total ?? 0
+                /** Where each part starts and how long it is, and where the track starts. */
+                readonly property var layout: {
+                    const shown = root.memoryParts;
+                    const room = bar.width - bar.gap * shown.length;
+                    const spans = [];
+                    let at = 0;
+                    for (const part of shown) {
+                        const length = bar.total > 0 ? Math.max(bar.height, room * part.kb / bar.total) : 0;
+                        spans.push({ x: at, width: length, color: part.color });
+                        at += length + bar.gap;
+                    }
+                    return { spans: spans, trackFrom: at };
+                }
+
+                Layout.fillWidth: true
+                Layout.topMargin: ExLooks.spacing.xs
+                implicitHeight: 8
+
+                Rectangle {
+                    visible: bar.layout.trackFrom < bar.width - bar.height
+                    x: bar.layout.trackFrom
+                    width: bar.width - bar.layout.trackFrom
+                    height: bar.height
+                    radius: height / 2
+                    color: ExLooks.colors.sliderTrack
+                }
+                Repeater {
+                    model: bar.layout.spans
+
+                    Rectangle {
+                        required property var modelData
+                        x: modelData.x
+                        width: modelData.width
+                        height: bar.height
+                        radius: height / 2
+                        color: modelData.color
+                    }
+                }
+            }
+
+            // The parts by name, in the bar's order, each with its amount.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: ExLooks.spacing.xs
+
+                Repeater {
+                    model: root.memoryParts
+
+                    delegate: Item {
+                        id: legendRow
+
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        implicitHeight: legendLine.implicitHeight
+
+                        RowLayout {
+                            id: legendLine
+
+                            width: parent.width
+                            spacing: ExLooks.spacing.s
+
+                            Rectangle {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 5
+                                implicitWidth: 8
+                                implicitHeight: 8
+                                radius: 4
+                                color: legendRow.modelData.color
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+
+                                ExText {
+                                    Layout.fillWidth: true
+                                    text: legendRow.modelData.name
+                                    role: "label"
+                                    elide: Text.ElideRight
+                                }
+                                ExText {
+                                    Layout.fillWidth: true
+                                    visible: legendRow.modelData.note.length > 0
+                                    text: legendRow.modelData.note
+                                    role: "caption"
+                                    dim: true
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                            ExText {
+                                Layout.alignment: Qt.AlignTop
+                                text: root.amount(legendRow.modelData.kb)
+                                role: "label"
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
+                    }
+                }
+            }
+
+            // The programs holding the most.
+            ExText {
+                visible: root.memoryTop.length > 0
+                Layout.fillWidth: true
+                Layout.topMargin: ExLooks.spacing.s
+                text: Translation.tr("Holding the most")
+                role: "caption"
+                dim: true
+            }
+            Repeater {
+                model: root.memoryTop
+
+                RowLayout {
+                    id: programRow
+
+                    required property var modelData
+                    // The shell itself runs as quickshell, and is YukiUI to whoever reads this.
+                    readonly property var entry: programRow.modelData.name === "quickshell" ? null : AppSearch.entryFor(programRow.modelData.app || programRow.modelData.name)
+
+                    Layout.fillWidth: true
+                    spacing: ExLooks.spacing.s
+
+                    Image {
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+                        sourceSize: Qt.size(40, 40)
+                        asynchronous: true
+                        source: programRow.modelData.name === "quickshell"
+                            ? Quickshell.iconPath("preferences-desktop-theme", "application-x-executable")
+                            : AppSearch.iconFor(programRow.modelData.app || programRow.modelData.name)
+                    }
+                    ExText {
+                        Layout.fillWidth: true
+                        text: programRow.modelData.name === "quickshell" ? "YukiUI"
+                            : (programRow.entry?.name || programRow.modelData.name)
+                        role: "body"
+                        elide: Text.ElideRight
+                    }
+                    ExText {
+                        text: root.amount(programRow.modelData.kb)
+                        role: "label"
+                        font.features: ({ "tnum": 1 })
+                    }
                 }
             }
         }

@@ -74,6 +74,37 @@ Singleton {
         if (!root.gpuReading)
             root.gpuUsageHistory = [];
     }
+    /**
+     * Where the memory in use went: what programs hold, what the graphics
+     * driver and zram take from the system, the kernel's own, and the
+     * programs holding the most. The last of these walks every control group,
+     * so it is read only while someone is looking, as storage is.
+     *
+     * Each reading is memory_breakdown.py's, in KiB: used, total, programs,
+     * graphics, swap (what zram takes), swapHeld (what it keeps in that),
+     * kernel, other, and top, a list of { name, app, kb }. Null before the
+     * first reading and while nobody is looking.
+     */
+    property int memoryWatchers: 0
+    property var memoryBreakdown: null
+    onMemoryWatchersChanged: {
+        if (root.memoryWatchers <= 0)
+            root.memoryBreakdown = null;
+    }
+
+    Process {
+        id: memoryBreakdownProc
+        running: root.memoryWatchers > 0
+        command: ["python3", "-I", FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/system/memory_breakdown.py")), String(root.updateInterval / 1000)]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    root.memoryBreakdown = JSON.parse(line);
+                } catch (error) {}
+            }
+        }
+    }
+
     /** How often everything but storage is read, in milliseconds. */
     readonly property int updateInterval: Config.options?.resources?.updateInterval ?? 3000
 
