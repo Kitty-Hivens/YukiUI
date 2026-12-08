@@ -354,8 +354,6 @@ Item {
         Zone {
             id: clockZone
 
-            // Set off from the icons, as the Windows clock is.
-            inset: 8
             // Notifications that arrived and have not been looked at.
             marked: Notifications.unread > 0
             onActivated: root.clockClicked()
