@@ -155,8 +155,8 @@ ColumnLayout {
 
     /**
      * The programs behind the reading picked, { name, app, value }, or null
-     * while there is no telling yet: who keeps the processor and the card busy
-     * takes two readings to say, and the first is not that nothing is.
+     * before the helper's first reading, which comes half a second after the
+     * widget does: no reading yet is not the same as nothing being busy.
      */
     readonly property var programs: {
         const reading = root.breakdown;

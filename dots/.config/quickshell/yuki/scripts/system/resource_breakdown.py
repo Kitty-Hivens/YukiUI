@@ -31,10 +31,10 @@ and three lists of the programs at the top, each entry { name, app, value }:
 
     memoryTop  KiB held in memory itself
     cpuTop     share of the whole processor, all of its cores, from 0 to 1,
-               since the reading before; null on the first, which has nothing
-               to compare with, as against empty for nothing busy
+               since the reading before, the first over a short span measured
+               before it, so it is there as soon as anything is
     gpuTop     share of the graphics card's busiest engine, from 0 to 1, as
-               gpu_busy.py reckons the card's own; null on the first
+               gpu_busy.py reckons the card's own, over the same spans
 
 A program is an application started in a unit of its own, every process of it
 together, by the app id the unit is named after. Anything else counts by the
@@ -61,11 +61,16 @@ import gpu_busy  # noqa: E402
 CGROUP_ROOT = "/sys/fs/cgroup"
 MEMORY_TOP = 4
 BUSY_TOP = 8
+# What the first reading of who is busy is measured over. The helper runs only
+# while the readings are on screen, and a first reading with nothing to compare
+# with left them saying they were still measuring for a whole interval.
+FIRST_SPAN = 0.5
 HERTZ = os.sysconf("SC_CLK_TCK")
 CORES = os.cpu_count() or 1
 SELF = str(os.getpid())
-# Programs that run another: named after what they run.
-INTERPRETERS = ("python", "node", "perl", "ruby", "bash", "sh", "dash", "zsh", "fish", "lua", "java")
+# Programs that run another script: named after what they run. Not java, whose
+# first plain argument is as often the value of an option, a class path say.
+INTERPRETERS = ("python", "node", "perl", "ruby", "bash", "sh", "dash", "zsh", "fish", "lua")
 
 
 def meminfo():
@@ -301,12 +306,13 @@ def gpu_by_pid(files, before, after, seconds):
 def main():
     interval = float(sys.argv[1]) if len(sys.argv) > 1 else 3.0
     interval = min(60.0, max(0.5, interval))
-    ticks_before = {}
+    owner, _ = survey()
+    ticks_before = {pid: t for pid in owner if (t := cpu_ticks(pid)) is not None}
     files = gpu_busy.drm_files()
     scanned = time.monotonic()
     accounts_before = gpu_busy.read_accounts(files)
     then = time.monotonic()
-    first = True
+    time.sleep(FIRST_SPAN)
     while True:
         owner, held = survey()
         reading = memory()
@@ -316,13 +322,12 @@ def main():
         seconds = max(1e-3, now - then)
         ticks = {pid: t for pid in owner if (t := cpu_ticks(pid)) is not None}
         busy = {}
-        if not first:
-            for pid, t in ticks.items():
-                spent = t - ticks_before.get(pid, t)
-                if spent > 0:
-                    key = owner[pid]
-                    busy[key] = busy.get(key, 0.0) + spent / HERTZ / seconds / CORES
-        reading["cpuTop"] = None if first else top(busy, BUSY_TOP)
+        for pid, t in ticks.items():
+            spent = t - ticks_before.get(pid, t)
+            if spent > 0:
+                key = owner[pid]
+                busy[key] = busy.get(key, 0.0) + spent / HERTZ / seconds / CORES
+        reading["cpuTop"] = top(busy, BUSY_TOP)
         ticks_before = ticks
 
         if now - scanned >= gpu_busy.RESCAN_SECONDS:
@@ -330,14 +335,12 @@ def main():
             scanned = now
         accounts = gpu_busy.read_accounts(files)
         engines = {}
-        if not first:
-            for pid, share in gpu_by_pid(files, accounts_before, accounts, seconds).items():
-                key = owner.get(pid, (program(pid, (status(pid) or {}).get("Name", "?").strip()), ""))
-                engines[key] = engines.get(key, 0.0) + share
-        reading["gpuTop"] = None if first else top({key: min(1.0, value) for key, value in engines.items()}, BUSY_TOP)
+        for pid, share in gpu_by_pid(files, accounts_before, accounts, seconds).items():
+            key = owner.get(pid, (program(pid, (status(pid) or {}).get("Name", "?").strip()), ""))
+            engines[key] = engines.get(key, 0.0) + share
+        reading["gpuTop"] = top({key: min(1.0, value) for key, value in engines.items()}, BUSY_TOP)
         accounts_before = accounts
         then = now
-        first = False
 
         try:
             print(json.dumps(reading), flush=True)
