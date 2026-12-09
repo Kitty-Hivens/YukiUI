@@ -78,25 +78,24 @@ Singleton {
      * What is behind the readings: where the memory in use went, what the
      * graphics driver and zram take from the system as well as what programs
      * hold, and which programs hold the most memory and keep the processor
-     * and the card busiest. It walks every control group and process, so it
-     * is read only while someone is looking, as storage is.
+     * and the card busiest. Read all along, as the processor and memory are,
+     * so whatever shows it has it the moment it opens: started only while
+     * someone looked, every opening began from nothing. Walking every control
+     * group and process each interval costs a couple of per cent of one core.
      *
      * Each reading is resource_breakdown.py's, amounts in KiB: used, total,
      * programs, graphics, swap (what zram takes), swapHeld (what it keeps in
      * that), kernel, other, and memoryTop, cpuTop and gpuTop, lists of
-     * { name, app, value }. Null before the first reading and while nobody is
-     * looking.
+     * { name, app, value }. Null before the first reading.
      */
-    property int breakdownWatchers: 0
     property var breakdown: null
-    onBreakdownWatchersChanged: {
-        if (root.breakdownWatchers <= 0)
-            root.breakdown = null;
-    }
 
     Process {
         id: breakdownProc
-        running: root.breakdownWatchers > 0
+        running: true
+        // Started again after a pause should it ever stop, without flooding
+        // the log when it cannot start at all.
+        onExited: breakdownRestart.restart()
         command: ["python3", "-I", FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/system/resource_breakdown.py")), String(root.updateInterval / 1000)]
         stdout: SplitParser {
             onRead: line => {
@@ -105,6 +104,11 @@ Singleton {
                 } catch (error) {}
             }
         }
+    }
+    Timer {
+        id: breakdownRestart
+        interval: 10000
+        onTriggered: breakdownProc.running = true
     }
 
     /** How often everything but storage is read, in milliseconds. */

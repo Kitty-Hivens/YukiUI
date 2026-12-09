@@ -29,7 +29,7 @@ import qs.blueberry.looks
 ColumnLayout {
     id: root
 
-    /** The widget is on screen, and the card and the breakdown are read only then. */
+    /** The widget is on screen, and the card is read only then. What is behind the readings is read all along. */
     property bool watching: false
 
     /** How wide the side with what is behind a reading is. */
@@ -45,15 +45,12 @@ ColumnLayout {
             return;
         root.counted = root.watching;
         ResourceUsage.gpuWatchers += root.counted ? 1 : -1;
-        ResourceUsage.breakdownWatchers += root.counted ? 1 : -1;
     }
     onWatchingChanged: root.count()
     Component.onCompleted: root.count()
     Component.onDestruction: {
-        if (root.counted) {
+        if (root.counted)
             ResourceUsage.gpuWatchers--;
-            ResourceUsage.breakdownWatchers--;
-        }
     }
 
     function percent(value: real): string {
@@ -155,8 +152,8 @@ ColumnLayout {
 
     /**
      * The programs behind the reading picked, { name, app, value }, or null
-     * before the helper's first reading, which comes half a second after the
-     * widget does: no reading yet is not the same as nothing being busy.
+     * before the helper's first reading, half a second after the shell
+     * starts: no reading yet is not the same as nothing being busy.
      */
     readonly property var programs: {
         const reading = root.breakdown;
