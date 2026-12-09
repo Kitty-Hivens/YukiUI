@@ -154,6 +154,25 @@ ColumnLayout {
 
             ColumnLayout {
                 id: body
+
+                /**
+                 * The first flat row shown, which leaves out the rule above
+                 * it. Worked out here once a change, by where the rows stand,
+                 * rather than by every row looking through all the others
+                 * again as each new one arrived: with hundreds of rows, a list
+                 * of packages to update, that took over a minute to open.
+                 */
+                property Item firstFlatRow: null
+                function placeRows() {
+                    Qt.callLater(() => {
+                        const rows = Array.from(body.children).filter(child => child.visible && child.flat === true).sort((a, b) => a.y - b.y);
+                        body.firstFlatRow = rows[0] ?? null;
+                    });
+                }
+                onChildrenChanged: body.placeRows()
+                onImplicitHeightChanged: body.placeRows()
+                Component.onCompleted: body.placeRows()
+
                 width: parent.width
                 spacing: 0
             }

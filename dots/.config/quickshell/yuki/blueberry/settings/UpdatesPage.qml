@@ -311,21 +311,62 @@ ColumnLayout {
             description: Updates.lastChecked !== null ? Translation.tr("Checked at %1").arg(root.timeOf(Updates.lastChecked)) : ""
 
             // Made as it opens: there can be hundreds, and most visits only
-            // want the number.
+            // want the number. Plain rows drawn as the expander's flat cards
+            // are, rather than the cards themselves: each card finds out
+            // whether it comes first by looking through all its siblings, again
+            // as each new one arrives, and four hundred of them held the window
+            // long enough for the compositor to call it not responding.
             Repeater {
                 model: list.expanded ? Updates.packages : []
 
-                SettingsCard {
+                Item {
+                    id: packageRow
+
                     required property var modelData
+                    required property int index
+                    readonly property var metrics: ExLooks.settings
+                    readonly property real leftEdge: 2 * packageRow.metrics.rowPadding + packageRow.metrics.rowChip
 
                     Layout.fillWidth: true
-                    flat: true
-                    text: modelData.name
-                    description: modelData.aur ? "AUR" : ""
+                    implicitHeight: packageRow.metrics.rowHeight + (packageRow.modelData.aur ? 8 : 0)
 
+                    // The rule above every row but the first, from where the text starts.
+                    Rectangle {
+                        visible: packageRow.index > 0
+                        x: packageRow.leftEdge
+                        width: parent.width - x
+                        height: 1
+                        color: packageRow.metrics.rule
+                    }
+                    Column {
+                        anchors.left: parent.left
+                        anchors.leftMargin: packageRow.leftEdge
+                        anchors.right: versions.left
+                        anchors.rightMargin: packageRow.metrics.rowPadding
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+
+                        ExText {
+                            width: parent.width
+                            text: packageRow.modelData.name
+                            font.pixelSize: packageRow.metrics.body
+                            elide: Text.ElideRight
+                        }
+                        ExText {
+                            visible: packageRow.modelData.aur
+                            text: "AUR"
+                            font.pixelSize: packageRow.metrics.small
+                            dim: true
+                        }
+                    }
                     ExText {
-                        text: `${modelData.from} → ${modelData.to}`
-                        font.pixelSize: ExLooks.settings.small
+                        id: versions
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: packageRow.metrics.rowPadding
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: `${packageRow.modelData.from} → ${packageRow.modelData.to}`
+                        font.pixelSize: packageRow.metrics.small
                         dim: true
                     }
                 }

@@ -35,7 +35,10 @@ AbstractButton {
     readonly property bool showsGlyph: root.glyph.length > 0 || root.iconSource.length > 0
     /** The first row the group shows, with no rule above it, and the last; their corners are the plate's. */
     readonly property bool firstShown: root.grouped ? root.parent?.firstRow === root
-        : root.flat ? Array.from(root.parent?.children ?? []).find(sibling => sibling.visible && sibling.flat === true) === root
+        // An expander says which of its rows comes first. Anywhere else the
+        // few rows there are look through each other.
+        : root.flat ? (root.parent?.firstFlatRow !== undefined ? root.parent.firstFlatRow === root
+            : Array.from(root.parent?.children ?? []).find(sibling => sibling.visible && sibling.flat === true) === root)
         : true
     readonly property bool lastShown: !root.grouped || root.parent?.lastRow === root
     onVisibleChanged: root.parent?.placeRows?.()
