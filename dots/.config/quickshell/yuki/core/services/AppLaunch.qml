@@ -89,6 +89,22 @@ Singleton {
         });
     }
 
+    /**
+     * Opens a file, a folder or an address with what the system opens it
+     * with, as the file manager does: through GIO, which reads the defaults
+     * the settings write and knows that two names of one type are one type.
+     * xdg-open, outside a desktop it recognises, took the type from `file`
+     * alone, found nothing for a Windows program the system opens with Wine,
+     * and handed it to the browser. Qt's own way went through the platform
+     * theme, a third set of rules. Started in a scope of its own, as whatever
+     * opens it is an application.
+     */
+    function open(target: string, name: string) {
+        if (!target || target.length === 0)
+            return;
+        root.start(["gio", "open", "--", target], "", ({}), (name ?? "").length > 0 ? name : "open");
+    }
+
     /** A unit name as systemd's desktop launchers make them: app-<launcher>-<id>-<random>.scope. */
     function unitFor(name: string): string {
         const id = ((name ?? "").length > 0 ? name : "app").replace(/[^A-Za-z0-9_.]/g, "_").slice(0, 80);

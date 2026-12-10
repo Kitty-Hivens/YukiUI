@@ -93,9 +93,9 @@ Singleton {
             onStreamFinished: {
                 if (this.text === "") return
                 if (this.text == 0) {
-                    Qt.openUrlExternally(root.recognizedTrack.url);
+                    AppLaunch.open(root.recognizedTrack.url, "open");
                 } else {
-                    Qt.openUrlExternally("https://www.youtube.com/results?search_query=" + root.recognizedTrack.title + " - " + root.recognizedTrack.subtitle);
+                    AppLaunch.open("https://www.youtube.com/results?search_query=" + encodeURIComponent(root.recognizedTrack.title + " - " + root.recognizedTrack.subtitle), "open");
                 }
             }
         }

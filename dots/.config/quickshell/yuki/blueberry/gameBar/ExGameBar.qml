@@ -112,7 +112,7 @@ Scope {
         });
     }
     function openRecordings() {
-        root.closeThen(() => Qt.openUrlExternally(`file://${Config.options.screenRecord.savePath}`));
+        root.closeThen(() => AppLaunch.open(Config.options.screenRecord.savePath, "open"));
     }
 
     Connections {

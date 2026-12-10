@@ -138,7 +138,7 @@ ColumnLayout {
             kind: "control"
             glyph: "folder_open"
             text: Translation.tr("Open the folder")
-            onClicked: Qt.openUrlExternally(`file://${Plugins.homeRoot}`)
+            onClicked: AppLaunch.open(Plugins.homeRoot, "open")
         }
     }
 

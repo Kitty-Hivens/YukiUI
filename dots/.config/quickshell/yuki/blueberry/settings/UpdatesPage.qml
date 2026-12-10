@@ -194,7 +194,7 @@ ColumnLayout {
                     Layout.bottomMargin: ExLooks.settings.rowPadding
                     kind: "control"
                     text: Translation.tr("Open the whole log")
-                    onClicked: Qt.openUrlExternally(`file://${Updates.updateLogPath}`)
+                    onClicked: AppLaunch.open(Updates.updateLogPath, "open")
                 }
             }
         }

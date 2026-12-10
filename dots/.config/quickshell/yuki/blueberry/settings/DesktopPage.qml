@@ -82,7 +82,7 @@ ColumnLayout {
             ExButton {
                 kind: "control"
                 text: Translation.tr("Open")
-                onClicked: AppLaunch.start(["xdg-open", root.folderPath], "", ({}), "open")
+                onClicked: AppLaunch.open(root.folderPath, "open")
             }
         }
     }

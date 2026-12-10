@@ -445,7 +445,7 @@ ExPopup {
                                 implicitHeight: 32
                                 glyph: "open_in_new"
                                 onClicked: {
-                                    Qt.openUrlExternally((preview.entry?.preview ?? "").trim());
+                                    AppLaunch.open((preview.entry?.preview ?? "").trim(), "open");
                                     root.open = false;
                                 }
                             }

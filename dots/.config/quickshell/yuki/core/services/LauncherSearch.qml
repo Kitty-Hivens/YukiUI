@@ -332,11 +332,11 @@ Singleton {
             iconType: LauncherSearchResult.IconType.Material,
             execute: () => {
                 let query = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.webSearch);
-                let url = Config.options.search.engineBaseUrl + query;
                 for (let site of Config.options.search.excludedSites) {
-                    url += ` -site:${site}`;
+                    query += ` -site:${site}`;
                 }
-                Qt.openUrlExternally(url);
+                // Encoded here: opened through GIO, the address is taken as written.
+                AppLaunch.open(Config.options.search.engineBaseUrl + encodeURIComponent(query), "open");
             }
         });
         const settingsResultObjects = Fuzzy.go(StringUtils.cleanPrefix(root.query, Config.options.search.prefix.app), root.preparedSettingsPages, {

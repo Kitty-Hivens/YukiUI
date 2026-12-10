@@ -54,7 +54,7 @@ Singleton {
                     Config.options.regionSelector.annotation.useSatty ? "satty" : "swappy");
             case ScreenshotAction.Action.Search:
                 return run('magick "$1" -crop "$2" +repage "$1" && '
-                    + 'url=$(curl -sF "files[]=@$1" "$4" | jq -r ".files[0].url") && xdg-open "$3$url" && rm -- "$1"',
+                    + 'url=$(curl -sF "files[]=@$1" "$4" | jq -r ".files[0].url") && gio open -- "$3$url" && rm -- "$1"',
                     root.imageSearchEngineBaseUrl, root.fileUploadApiEndpoint);
             case ScreenshotAction.Action.CharRecognition:
                 return run('magick "$1" -crop "$2" +repage "$1" && '

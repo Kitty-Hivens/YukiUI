@@ -208,7 +208,7 @@ Item { // Notification item area
                     }
 
                     onLinkActivated: (link) => {
-                        Qt.openUrlExternally(link)
+                        AppLaunch.open(link, "open")
                         GlobalStates.panelDismissRequested();}
                     
                     PointingHandLinkHover {}

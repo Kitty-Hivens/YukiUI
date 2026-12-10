@@ -56,7 +56,7 @@ Singleton {
 
     /** A Steam game: Steam asks for itself and takes it off, in its own window. */
     function removeFromSteam(appId: string) {
-        Quickshell.execDetached(["xdg-open", `steam://uninstall/${appId}`]);
+        AppLaunch.open(`steam://uninstall/${appId}`, "steam");
     }
 
     /** The user's copy of an entry put away, so the one installed shows again. */

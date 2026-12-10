@@ -293,7 +293,7 @@ Item {
                         wrapMode: Text.Wrap
                         maximumLineCount: 3
                         dim: true
-                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        onLinkActivated: link => AppLaunch.open(link, "open")
                     }
                 }
             }

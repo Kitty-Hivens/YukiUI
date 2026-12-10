@@ -204,7 +204,7 @@ ColumnLayout {
                 glyph: link.modelData.glyph
                 text: link.modelData.label
                 leads: true
-                onClicked: Qt.openUrlExternally(link.modelData.url)
+                onClicked: AppLaunch.open(link.modelData.url, "open")
             }
         }
     }
