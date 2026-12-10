@@ -1255,9 +1255,12 @@ Item {
                     source: icon.thumbnail
                     sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
                     fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    // The same file is written anew when the file it shows changes.
-                    cache: false
+                    // At once, as the icons of a type are: the rows are made
+                    // again whenever a file comes or goes, and read in the
+                    // background each picture flashed the icon of its type for
+                    // a frame. Kept in the image cache too, as a picture made
+                    // again has an address of its own, its stamp after it.
+                    asynchronous: false
                 }
                 // Anything else the picture the file manager draws for its type.
                 Image {
