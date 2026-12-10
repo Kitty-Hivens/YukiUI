@@ -506,6 +506,24 @@ Item {
         root.trusted = next;
     }
 
+    /**
+     * What each launcher calls itself and draws itself with, { name, icon }, by
+     * path. Kept here rather than by its icon: the icons are made again from
+     * the first one that moves whenever a file comes or goes, and an icon made
+     * anew knew neither until it had read its file again, drawing the
+     * placeholder for a moment, a flash of every launcher after it.
+     */
+    property var launchers: ({})
+
+    function setLauncher(path: string, name: string, iconName: string) {
+        const known = root.launchers[path];
+        if (known && known.name === name && known.icon === iconName)
+            return;
+        const next = Object.assign({}, root.launchers);
+        next[path] = { name: name, icon: iconName };
+        root.launchers = next;
+    }
+
     function isRunnable(path: string): bool {
         return path.endsWith(".desktop") && root.trusted[path] === true;
     }
@@ -1059,8 +1077,8 @@ Item {
             readonly property bool dropTarget: root.dragging && root.dropFolder === icon.filePath
             // What a launcher calls itself and draws itself with, read off
             // the file, since it is not an installed application.
-            property string launcherName: ""
-            property string launcherIcon: ""
+            readonly property string launcherName: root.launchers[icon.filePath]?.name ?? ""
+            readonly property string launcherIcon: root.launchers[icon.filePath]?.icon ?? ""
             readonly property string label: icon.runnable && icon.launcherName.length > 0 ? icon.launcherName
                 : icon.runnable ? icon.fileName.slice(0, -".desktop".length)
                 : icon.fileName
@@ -1105,7 +1123,7 @@ Item {
                 // a launcher, or no longer there.
                 printErrors: false
                 onLoaded: {
-                    icon.launcherIcon = "";
+                    let iconName = "";
                     let inEntry = false;
                     const language = (Translation.languageCode || "").split("_")[0];
                     let name = "";
@@ -1123,9 +1141,10 @@ Item {
                         else if (language.length > 0 && trimmed.startsWith(`Name[${language}]=`))
                             localName = trimmed.slice(trimmed.indexOf("=") + 1);
                         else if (trimmed.startsWith("Icon="))
-                            icon.launcherIcon = trimmed.slice(5);
+                            iconName = trimmed.slice(5);
                     }
-                    icon.launcherName = localName || name;
+                    // By the path read, which a moved row may no longer stand for.
+                    root.setLauncher(launcherFile.path, localName || name, iconName);
                     if (!trustCheck.running)
                         icon.checkTrust();
                 }
