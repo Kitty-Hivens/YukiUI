@@ -876,6 +876,70 @@ Item {
         return "application-x-generic";
     }
 
+    /**
+     * Pictures of files as the file manager shows them: a program's own icon
+     * for an .exe, a frame of a video, the first page of a document. Taken from
+     * the cache of thumbnails every file manager shares, and made by the
+     * thumbnailer for the file's type where the cache has none, by a helper
+     * that answers one path at a time, and again whenever that file changes.
+     * Path to the picture's address, with what made it last after it, so a
+     * picture made again is read again though its path is the same. Empty for
+     * a file that has none.
+     */
+    property var thumbnails: ({})
+    /** What each path was last asked with, its time of change, so it is asked again only when that changes. */
+    property var thumbnailAsked: ({})
+    /** Asked before the helper was up, sent once it is. */
+    property var thumbnailWaiting: []
+    /** Counts the helper's starts, for every icon to ask again after the first. */
+    property int thumbnailGeneration: 0
+
+    function askThumbnail(path: string, changed: string) {
+        const key = `${root.thumbnailGeneration}\n${changed}`;
+        if (root.thumbnailAsked[path] === key)
+            return;
+        root.thumbnailAsked[path] = key;
+        if (thumbnailer.running)
+            thumbnailer.write(`${path}\n`);
+        else
+            root.thumbnailWaiting.push(path);
+    }
+
+    Process {
+        id: thumbnailer
+
+        running: true
+        stdinEnabled: true
+        command: ["python3", "-I", FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/files/thumbnails.py"))]
+        onStarted: {
+            const waiting = root.thumbnailWaiting;
+            root.thumbnailWaiting = [];
+            for (const path of waiting)
+                thumbnailer.write(`${path}\n`);
+        }
+        stdout: SplitParser {
+            onRead: line => {
+                const [path, picture, stamp] = line.split("\t");
+                if (picture === undefined)
+                    return;
+                const next = Object.assign({}, root.thumbnails);
+                next[path] = picture.length > 0 ? `${FileUtils.fileUrl(picture)}?${stamp ?? 0}` : "";
+                root.thumbnails = next;
+            }
+        }
+        // What was asked of it went with it, so everything is asked again.
+        onExited: thumbnailerRestart.restart()
+    }
+    Timer {
+        id: thumbnailerRestart
+        interval: 5000
+        onTriggered: {
+            root.thumbnailAsked = ({});
+            root.thumbnailGeneration++;
+            thumbnailer.running = true;
+        }
+    }
+
     readonly property var iconThemeRoots: [
         `${FileUtils.trimFileProtocol(String(Directories.home))}/.local/share/icons/Material-Originals/scalable`,
         "/usr/share/icons/Material-Originals/scalable"
@@ -969,9 +1033,26 @@ Item {
             required property string fileName
             required property string filePath
             required property bool fileIsDir
+            required property var fileModified
 
             readonly property bool isDesktopFile: !icon.fileIsDir && icon.fileName.endsWith(".desktop")
             readonly property bool runnable: icon.isDesktopFile && root.trusted[icon.filePath] === true
+            // What draws a picture of its own goes without one: a folder, a
+            // picture, and a launcher allowed to run.
+            readonly property bool wantsThumbnail: !icon.fileIsDir && !icon.runnable && !root.isPicture(icon.fileName)
+            readonly property string thumbnail: icon.wantsThumbnail ? (root.thumbnails[icon.filePath] ?? "") : ""
+            function askThumbnail() {
+                if (icon.wantsThumbnail)
+                    root.askThumbnail(icon.filePath, String(icon.fileModified));
+            }
+            onWantsThumbnailChanged: icon.askThumbnail()
+            onFileModifiedChanged: icon.askThumbnail()
+            Connections {
+                target: root
+                function onThumbnailGenerationChanged() {
+                    icon.askThumbnail();
+                }
+            }
             readonly property bool picked: root.picked[icon.filePath] === true
             readonly property bool cut: root.cutPaths[icon.filePath] === true
             readonly property bool moving: root.dragging && icon.picked
@@ -1012,6 +1093,7 @@ Item {
             Component.onCompleted: {
                 if (icon.isDesktopFile)
                     icon.checkTrust();
+                icon.askThumbnail();
             }
 
             FileView {
@@ -1165,11 +1247,23 @@ Item {
                         : icon.launcherIcon.startsWith("/") ? FileUtils.fileUrl(icon.launcherIcon)
                         : Quickshell.iconPath(icon.launcherIcon.length > 0 ? icon.launcherIcon : "application-x-executable", "application-x-executable")
                 }
-                // Anything else the picture the file manager draws for it.
+                // Its thumbnail, as the file manager shows it, where there is one.
+                Image {
+                    id: thumbnailImage
+                    anchors.fill: parent
+                    visible: icon.thumbnail.length > 0 && status === Image.Ready
+                    source: icon.thumbnail
+                    sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    // The same file is written anew when the file it shows changes.
+                    cache: false
+                }
+                // Anything else the picture the file manager draws for its type.
                 Image {
                     id: themeIcon
                     anchors.fill: parent
-                    visible: !icon.runnable && !root.isPicture(icon.fileName) && status === Image.Ready
+                    visible: !icon.runnable && !root.isPicture(icon.fileName) && !thumbnailImage.visible && status === Image.Ready
                     source: picture.attempt < root.iconThemeRoots.length && !icon.runnable && !root.isPicture(icon.fileName)
                         ? FileUtils.fileUrl(`${root.iconThemeRoots[picture.attempt]}/${picture.themed}`) : ""
                     sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
@@ -1184,7 +1278,7 @@ Item {
                 }
                 ExGlyph {
                     anchors.centerIn: parent
-                    visible: !icon.runnable && !root.isPicture(icon.fileName) && themeIcon.status !== Image.Ready
+                    visible: !icon.runnable && !root.isPicture(icon.fileName) && !thumbnailImage.visible && themeIcon.status !== Image.Ready
                     text: icon.fileIsDir ? "folder" : "draft"
                     size: 44
                     fill: 1

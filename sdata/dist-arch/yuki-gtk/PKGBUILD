@@ -15,6 +15,8 @@ depends=(
   nautilus
   # Runs the shell's own additions to Nautilus's menus, Add to Desktop among them.
   nautilus-python
+  # A Windows program's own icon for its .exe, to Nautilus and the desktop alike.
+  icoextract
   resources
   hyprpolkitagent
 )

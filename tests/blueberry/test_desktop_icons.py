@@ -12,6 +12,8 @@ moving what had been dragged into the folder it was last over.
 import json
 import subprocess
 import time
+from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 import pytest
 
@@ -60,6 +62,12 @@ ShellRoot {
         }
         function renaming(): string {
             return icons.renaming;
+        }
+        function thumbnail(path: string): string {
+            return icons.thumbnails[path] ?? "";
+        }
+        function thumbnailAsked(path: string): bool {
+            return icons.thumbnailAsked[path] !== undefined;
         }
         function templates(): string {
             return JSON.stringify(icons.templates);
@@ -281,4 +289,65 @@ def test_the_menu_opened_again_elsewhere_is_whole(desktop, bench):
     pointer.click(900, 500, button="right")
     time.sleep(0.8)
     assert menu_height(bench) == whole, f"opened again as {menu_height(bench)} tall, {whole} before"
+    assert not shell.errors()
+
+
+@pytest.fixture
+def pictured_desktop(bench, tmp_path):
+    """The test's desktop folder, and a thumbnailer for plain text the shell finds.
+
+    The thumbnailer copies a picture from /usr, as nothing else is seen inside
+    the sandbox thumbnailers run in. Found through a data folder of the bench's
+    own, handed to this probe alone, so nothing is put in the person's."""
+    folder = tmp_path / "Desktop"
+    (folder / "box").mkdir(parents=True)
+    (folder / "a.txt").write_text("a")
+    picture = next(Path("/usr/share/icons/hicolor").glob("*/apps/*.png"))
+    makers = bench.data_home / "thumbnailers"
+    makers.mkdir(parents=True, exist_ok=True)
+    (makers / "bench-text.thumbnailer").write_text(
+        f"[Thumbnailer Entry]\nTryExec=cp\nExec=cp {picture} %o\nMimeType=text/plain;\n")
+    user_dirs = bench.config_home / "user-dirs.dirs"
+    user_dirs.write_text(f'XDG_DESKTOP_DIR="{folder}"\n')
+    for kept in bench.state_home.rglob("desktop-icons.json"):
+        kept.unlink()
+    shell = Shell(bench, probe=PROBE, source=SOURCE, ready=("desktopProbe", "ready"), env={"XDG_DATA_HOME": str(bench.data_home)})
+    try:
+        shell.start()
+        yield folder, shell
+    finally:
+        shell.stop()
+        shell.remove_probe()
+        user_dirs.unlink(missing_ok=True)
+        (makers / "bench-text.thumbnailer").unlink(missing_ok=True)
+
+
+def thumbnail_text(picture: str) -> dict:
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    image = GdkPixbuf.Pixbuf.new_from_file(picture)
+    return {key: image.get_option(f"tEXt::{key}") for key in ("Thumb::URI", "Thumb::MTime")}
+
+
+def test_a_file_shows_its_thumbnail_made_by_the_thumbnailer_for_its_type(pictured_desktop, bench):
+    folder, shell = pictured_desktop
+    path = folder / "a.txt"
+    address = wait_until(lambda: shell.call("desktopProbe", "thumbnail", str(path)), timeout=10, what="a thumbnail of a.txt")
+    # Its address, with a stamp of when it was made after it.
+    picture = unquote(urlparse(address).path)
+    # In the bench's cache, where the file managers look, marked as the specification has it.
+    assert picture.startswith(str(bench.cache_home / "thumbnails")), picture
+    assert thumbnail_text(picture) == {"Thumb::URI": path.as_uri(), "Thumb::MTime": str(int(path.stat().st_mtime))}
+    # A folder draws a picture of its own and asks for none.
+    assert shell.call("desktopProbe", "thumbnailAsked", str(folder / "box")) == "false"
+
+    # Changed, the file is pictured again, for what it is now.
+    time.sleep(1.1)
+    path.write_text("changed")
+    wait_until(lambda: thumbnail_text(picture)["Thumb::MTime"] == str(int(path.stat().st_mtime)), timeout=10,
+               what="the thumbnail to be made again for the changed file")
+    # And read again by the desktop, its address now carrying another stamp.
+    wait_until(lambda: shell.call("desktopProbe", "thumbnail", str(path)) not in ("", address), timeout=5,
+               what="the desktop to take the picture made again")
     assert not shell.errors()
