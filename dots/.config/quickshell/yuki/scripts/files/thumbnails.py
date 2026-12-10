@@ -204,6 +204,10 @@ class Pictures:
         self.pending = b""
 
     def answer(self, path):
+        # A file gone has nothing to say. Answered with no picture, its icon
+        # dropped the one it had for the moment before it went itself.
+        if not os.path.lexists(path):
+            return
         picture = picture_for(path, self.makers, self.can_run) if os.path.isabs(path) else ""
         try:
             stamp = os.stat(picture).st_mtime_ns if picture else 0
