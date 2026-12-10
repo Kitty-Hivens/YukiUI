@@ -541,10 +541,17 @@ Item {
         // Allowed is asked again at the moment of running: what was known came
         // from when the icon was made, and a launcher written over since under
         // the same name, without the bit, would have run on that.
-        if (root.isRunnable(path))
+        if (root.isRunnable(path)) {
             AppLaunch.start(["sh", "-c", 'if [ -x "$1" ]; then exec gio launch "$1"; else exec gio open -- "$1"; fi', "yuki-desktop-open", path], "", ({}), "open");
-        else
-            AppLaunch.open(path, "open");
+            return;
+        }
+        // A shortcut, a link to a file kept elsewhere, opens that file, from the
+        // folder that holds it, as a Windows shortcut starts in its target's
+        // folder. Handed the link, Wine looked for a program's libraries beside
+        // the link on the desktop rather than beside the program, and a game
+        // found neither them nor its data. A plain file opens from its own folder.
+        AppLaunch.start(["sh", "-c", 'target=$(readlink -f -- "$1") && cd -- "$(dirname -- "$target")" && exec gio open -- "$target"',
+            "yuki-desktop-open", path], "", ({}), "open");
     }
 
     function openAll(paths) {
