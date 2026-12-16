@@ -1,6 +1,6 @@
 // Keeps the tray's icons across a restart of the shell.
 //
-//     yuki-tray
+//     yuki-tray [GRACE]
 //
 // A program registers its tray icon once, with whoever answers on the session
 // bus as org.kde.StatusNotifierWatcher, and many never register it again: they
@@ -14,9 +14,17 @@
 // shell that comes up next finds the name taken and reads the icons from
 // here, which its tray does with any watcher that is not its own.
 //
+// A program asks here whether there is a tray at all, and hides its window in
+// it when there is. The answer stays yes for GRACE milliseconds, ten seconds
+// unless given, after the last tray leaves: some programs register their icon
+// only once they are told there is a tray, and a restart of the shell must not
+// turn them away. After that it is no, so that no window is hidden where
+// nothing can bring it back.
+//
 // One runs at a time. A second one leaves at once.
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <gio/gio.h>
@@ -24,6 +32,8 @@
 #define WATCHER "org.kde.StatusNotifierWatcher"
 #define WATCHER_PATH "/StatusNotifierWatcher"
 #define KEEPER "org.yuki.TrayKeeper"
+// What trays call themselves on the bus, followed by their process and a number.
+#define HOST_PREFIX "org.kde.StatusNotifierHost-"
 
 static const char *introspection =
     "<node>"
@@ -47,6 +57,10 @@ static GPtrArray *items;
 static GPtrArray *hosts;
 // Whether this one holds the watcher's name. Until it does it only copies.
 static gboolean holding;
+// Whether programs are told there is a tray, which outlasts the last one by the grace.
+static gboolean host_answer = TRUE;
+static guint grace = 10000;
+static guint grace_timer;
 
 static gboolean contains(GPtrArray *list, const char *value) {
     for (guint i = 0; i < list->len; i++)
@@ -70,18 +84,90 @@ static void emit(const char *signal, GVariant *parameters) {
     g_dbus_connection_emit_signal(bus, NULL, WATCHER_PATH, WATCHER, signal, parameters, NULL);
 }
 
+static GVariant *property_value(const char *property) {
+    if (strcmp(property, "RegisteredStatusNotifierItems") == 0) {
+        GVariantBuilder list;
+        g_variant_builder_init(&list, G_VARIANT_TYPE("as"));
+        for (guint i = 0; i < items->len; i++)
+            g_variant_builder_add(&list, "s", (const char *)items->pdata[i]);
+        return g_variant_builder_end(&list);
+    }
+    if (strcmp(property, "IsStatusNotifierHostRegistered") == 0)
+        return g_variant_new_boolean(host_answer);
+    if (strcmp(property, "ProtocolVersion") == 0)
+        return g_variant_new_int32(0);
+    return NULL;
+}
+
+/** Tells the programs that keep a copy of the properties what one has become. */
+static void emit_changed(const char *property) {
+    if (!holding)
+        return;
+    GVariantBuilder changed;
+    g_variant_builder_init(&changed, G_VARIANT_TYPE("a{sv}"));
+    g_variant_builder_add(&changed, "{sv}", property, property_value(property));
+    g_dbus_connection_emit_signal(bus, NULL, WATCHER_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                                  g_variant_new("(sa{sv}as)", WATCHER, &changed, NULL), NULL);
+}
+
+static void stop_grace(void) {
+    if (grace_timer)
+        g_source_remove(grace_timer);
+    grace_timer = 0;
+}
+
+static gboolean on_grace_over(gpointer data) {
+    (void)data;
+    grace_timer = 0;
+    host_answer = FALSE;
+    emit("StatusNotifierHostUnregistered", NULL);
+    emit_changed("IsStatusNotifierHostRegistered");
+    return G_SOURCE_REMOVE;
+}
+
+/** Starts the wait for a tray, when there is none and programs are told there is. */
+static void await_host(void) {
+    if (holding && hosts->len == 0 && host_answer && !grace_timer)
+        grace_timer = g_timeout_add(grace, on_grace_over, NULL);
+}
+
+static void add_host(const char *host) {
+    if (contains(hosts, host))
+        return;
+    g_ptr_array_add(hosts, g_strdup(host));
+    stop_grace();
+    gboolean news = !host_answer;
+    // Before the signal: programs read the property again on hearing it.
+    host_answer = TRUE;
+    emit("StatusNotifierHostRegistered", NULL);
+    if (news)
+        emit_changed("IsStatusNotifierHostRegistered");
+}
+
+static void remove_host(const char *host) {
+    for (guint i = 0; i < hosts->len; i++) {
+        if (strcmp(hosts->pdata[i], host) == 0) {
+            g_ptr_array_remove_index(hosts, i);
+            await_host();
+            return;
+        }
+    }
+}
+
 static void add_item(const char *item) {
     if (contains(items, item))
         return;
     g_ptr_array_add(items, g_strdup(item));
+    emit_changed("RegisteredStatusNotifierItems");
     emit("StatusNotifierItemRegistered", g_variant_new("(s)", item));
 }
 
 static void remove_item(const char *item) {
     for (guint i = 0; i < items->len; i++) {
         if (strcmp(items->pdata[i], item) == 0) {
-            emit("StatusNotifierItemUnregistered", g_variant_new("(s)", item));
             g_ptr_array_remove_index(items, i);
+            emit_changed("RegisteredStatusNotifierItems");
+            emit("StatusNotifierItemUnregistered", g_variant_new("(s)", item));
             return;
         }
     }
@@ -109,11 +195,7 @@ static void on_method(GDBusConnection *connection, const char *sender, const cha
         g_free(item);
     } else if (strcmp(method, "RegisterStatusNotifierHost") == 0) {
         // Registered by the name it gave, or by its connection when it gave a path.
-        const char *host = argument[0] == '/' ? sender : argument;
-        if (!contains(hosts, host)) {
-            g_ptr_array_add(hosts, g_strdup(host));
-            emit("StatusNotifierHostRegistered", NULL);
-        }
+        add_host(argument[0] == '/' ? sender : argument);
     }
     g_dbus_method_invocation_return_value(invocation, NULL);
 }
@@ -121,20 +203,7 @@ static void on_method(GDBusConnection *connection, const char *sender, const cha
 static GVariant *on_property(GDBusConnection *connection, const char *sender, const char *path, const char *interface,
                              const char *property, GError **error, gpointer data) {
     (void)connection, (void)sender, (void)path, (void)interface, (void)error, (void)data;
-    if (strcmp(property, "RegisteredStatusNotifierItems") == 0) {
-        GVariantBuilder list;
-        g_variant_builder_init(&list, G_VARIANT_TYPE("as"));
-        for (guint i = 0; i < items->len; i++)
-            g_variant_builder_add(&list, "s", (const char *)items->pdata[i]);
-        return g_variant_builder_end(&list);
-    }
-    // There is always a tray to show the icons: some programs register theirs
-    // only once they are told there is one, and a host may come a moment later.
-    if (strcmp(property, "IsStatusNotifierHostRegistered") == 0)
-        return g_variant_new_boolean(TRUE);
-    if (strcmp(property, "ProtocolVersion") == 0)
-        return g_variant_new_int32(0);
-    return NULL;
+    return property_value(property);
 }
 
 static const GDBusInterfaceVTable vtable = { on_method, on_property, NULL, { 0 } };
@@ -208,19 +277,44 @@ static void on_owner_changed(GDBusConnection *connection, const char *sender, co
             g_free(gone);
         }
     }
-    for (guint i = 0; i < hosts->len; i++) {
-        if (strcmp(hosts->pdata[i], name) == 0) {
-            g_ptr_array_remove_index(hosts, i);
-            emit("StatusNotifierHostUnregistered", NULL);
-            break;
-        }
+    remove_host(name);
+}
+
+static void on_names(GObject *source, GAsyncResult *result, gpointer data) {
+    (void)source, (void)data;
+    GError *error = NULL;
+    GVariant *reply = g_dbus_connection_call_finish(bus, result, &error);
+    if (!reply) {
+        g_error_free(error);
+        return;
     }
+    GVariantIter *iter;
+    const char *name;
+    g_variant_get(reply, "(as)", &iter);
+    while (g_variant_iter_next(iter, "&s", &name))
+        if (g_str_has_prefix(name, HOST_PREFIX))
+            add_host(name);
+    g_variant_iter_free(iter);
+    g_variant_unref(reply);
+}
+
+/**
+ * Finds the trays already on the bus. They registered with the watcher that
+ * held the name before, which does not say who they are, and not every tray
+ * registers again with the next one.
+ */
+static void find_hosts(void) {
+    g_dbus_connection_call(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames",
+                           NULL, G_VARIANT_TYPE("(as)"), G_DBUS_CALL_FLAGS_NONE, -1, NULL, on_names, NULL);
 }
 
 static void on_acquired(GDBusConnection *connection, const char *name, gpointer data) {
     (void)connection, (void)name, (void)data;
     holding = TRUE;
     fprintf(stderr, "yuki-tray: holding %s with %u icons\n", WATCHER, items->len);
+    host_answer = TRUE;
+    await_host();
+    find_hosts();
 }
 
 static void on_lost(GDBusConnection *connection, const char *name, gpointer data) {
@@ -230,10 +324,14 @@ static void on_lost(GDBusConnection *connection, const char *name, gpointer data
     if (holding)
         fprintf(stderr, "yuki-tray: lost %s\n", WATCHER);
     holding = FALSE;
+    stop_grace();
     copy_watcher();
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 1)
+        grace = (guint)strtoul(argv[1], NULL, 10);
+
     GError *error = NULL;
     bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &error);
     if (!bus) {
