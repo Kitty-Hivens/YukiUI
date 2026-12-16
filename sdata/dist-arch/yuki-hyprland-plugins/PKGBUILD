@@ -15,8 +15,8 @@
 # action for it comes with the package.
 
 pkgname=yuki-hyprland-plugins
-pkgver=1.35
-pkgrel=2
+pkgver=1.36
+pkgrel=1
 pkgdesc='Hyprland plugins for YukiUI, rebuilt on every Hyprland upgrade'
 arch=(any)
 license=(GPL-3.0-or-later)
