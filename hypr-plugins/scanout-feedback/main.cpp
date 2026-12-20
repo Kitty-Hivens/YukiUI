@@ -37,6 +37,35 @@
 // format only as the frame is committed: the frame drawn was thrown away for a
 // new buffer nothing had been drawn into, and the screen showed it black. So
 // the swapchain is set to the format as soon as the format changes.
+//
+// A new cursor shape is drawn into the next buffer of the cursor's swapchain,
+// or into the same one again while the last one drawn has not gone to the
+// screen, which Hyprland learns from the event sent before each commit. The
+// commit that shows a game straight from its buffer does not send it, so in a
+// fullscreen game every shape after the first was drawn into the buffer
+// already on the cursor plane, and the cursor kept the shape it had: a text
+// cursor stayed over a game that asked for the arrow. So once a commit of the
+// scanout has taken the cursor to the screen,
+// the next shape is drawn into the other buffer, as after any other commit.
+
+// What the cursor has drawn on each monitor is kept privately by the pointer
+// manager. Included before anything else could include it without this, and
+// after what it includes, which redefined access breaks.
+#include <hyprland/src/devices/IPointer.hpp>
+#include <hyprland/src/devices/ITouch.hpp>
+#include <hyprland/src/devices/Tablet.hpp>
+#include <hyprland/src/helpers/math/Math.hpp>
+#include <hyprland/src/desktop/view/WLSurface.hpp>
+#include <hyprland/src/desktop/DesktopTypes.hpp>
+#include <hyprland/src/helpers/sync/SyncTimeline.hpp>
+#include <hyprland/src/helpers/time/Time.hpp>
+#include <hyprland/src/helpers/signal/Signal.hpp>
+#include <cairo/cairo.h>
+#include <tuple>
+#include <vector>
+#define private public
+#include <hyprland/src/pointer/PointerManager.hpp>
+#undef private
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
@@ -188,6 +217,14 @@ namespace {
         self->m_damage.damageEntire();
     }
 
+    // The cursor drawn for this monitor counted as gone to the screen, so the
+    // next shape goes into the other buffer.
+    void cursorCommitted(const Monitor::CMonitor* self) {
+        for (const auto& state : Pointer::mgr()->m_monitorStates)
+            if (state && state->monitor.get() == self)
+                state->cursorRendered = false;
+    }
+
     // Before Hyprland tries to scan a window out, which is before the event
     // the check otherwise runs on.
     bool attempt(Monitor::CMonitor* self) {
@@ -197,7 +234,11 @@ namespace {
                 return false;
             held.erase(it);
         }
-        const bool scannedOut = reinterpret_cast<Attempt>(attemptHook->m_original)(self);
+        const bool cursorPending = self->m_scanoutNeedsCursorUpdate;
+        const bool scannedOut    = reinterpret_cast<Attempt>(attemptHook->m_original)(self);
+        // Scanout clears the flag only once its commit carried the cursor.
+        if (scannedOut && cursorPending && !self->m_scanoutNeedsCursorUpdate)
+            cursorCommitted(self);
         // Entered from a format that was kept, Hyprland takes it for the
         // output's own, and would leave it there.
         if (const auto it = formats.find(self); it != formats.end())
@@ -250,7 +291,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
     if (!leaveHook || !leaveHook->hook())
         HyprlandAPI::addNotification(handle, "[scanout-feedback] could not hook leaving scanout, a notification over a game may make it stutter", CHyprColor{1.0, 0.6, 0.2, 1.0}, 5000);
 
-    return {"scanout-feedback", "Offers direct scanout to the subsurface a fullscreen window is shown from, and holds it until its buffers are made for it", "yuki", "1.2"};
+    return {"scanout-feedback", "Offers direct scanout to the subsurface a fullscreen window is shown from, holds it until its buffers are made for it, and keeps the cursor shape current during it", "yuki", "1.3"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
