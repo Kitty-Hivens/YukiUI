@@ -79,6 +79,15 @@
 // without the list on each window, an application takes everything for
 // allowed. A reload of the rules that no longer says it takes it back.
 //
+// Wayland applications are told the same through xdg_toplevel.wm_capabilities,
+// which names what of maximise, fullscreen and minimise the compositor honours.
+// Hyprland tells every window it may be maximised and made fullscreen, and
+// never that it may be minimised, so an application that hides the buttons the
+// compositor does not honour hid its minimise button in an environment that
+// minimises. While an environment says what it honours, each Wayland window is
+// told it as it stands, before its first configure and again with a configure
+// whenever that changes. With nothing said, it is told what Hyprland tells it.
+//
 // While it is said, a window Hyprland maximises is told so in its
 // _NET_WM_STATE as well, and told again when it is put back. Left out, an
 // application's maximise button went on offering to maximise a window that
@@ -631,6 +640,55 @@ namespace {
         xcb_flush(connection);
     }
 
+    // xdg_toplevel's names for the actions it has one for.
+    const std::array<std::pair<std::string_view, uint32_t>, 3> WM_CAPABILITIES = {{
+        {"maximize", XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE},
+        {"fullscreen", XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN},
+        {"minimize", XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE},
+    }};
+    // What Hyprland tells every window as its toplevel is made.
+    const std::vector<uint32_t> HYPRLAND_CAPABILITIES = {XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN, XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE};
+
+    struct SCapabilities {
+        WP<CXdgToplevel>      toplevel;
+        std::vector<uint32_t> told;
+    };
+    std::vector<SCapabilities> capabilitiesTold;
+
+    // Tells a Wayland window what the environment honours for it as it stands
+    // now, or what Hyprland tells it when nothing is said, and only when that
+    // changed. After the first configure a change is applied by a configure.
+    void tellCapabilities(const PHLWINDOW& window) {
+        auto*      wayland  = window ? dynamic_cast<Desktop::View::CWaylandBackend*>(&window->backend()) : nullptr;
+        const auto xdg      = wayland ? wayland->m_resource.lock() : nullptr;
+        const auto toplevel = xdg ? xdg->m_toplevel.lock() : nullptr;
+        if (!toplevel || !toplevel->m_resource || toplevel->m_resource->version() < 5)
+            return;
+        std::vector<uint32_t> capabilities = HYPRLAND_CAPABILITIES;
+        if (policy) {
+            const auto& names = held(window) ? policy->held : window->isFloating() ? policy->floating : policy->tiled;
+            capabilities.clear();
+            for (const auto& [action, capability] : WM_CAPABILITIES)
+                if (std::ranges::find(names, action) != names.end())
+                    capabilities.push_back(capability);
+        }
+        std::erase_if(capabilitiesTold, [](const auto& entry) { return entry.toplevel.expired(); });
+        auto entry = std::ranges::find_if(capabilitiesTold, [&](const auto& told) { return told.toplevel.get() == toplevel->m_resource.get(); });
+        if (entry == capabilitiesTold.end())
+            entry = capabilitiesTold.insert(capabilitiesTold.end(), SCapabilities{.toplevel = toplevel->m_resource, .told = HYPRLAND_CAPABILITIES});
+        if (entry->told == capabilities)
+            return;
+        wl_array list;
+        wl_array_init(&list);
+        for (const auto capability : capabilities)
+            *static_cast<uint32_t*>(wl_array_add(&list, sizeof(uint32_t))) = capability;
+        toplevel->m_resource->sendWmCapabilities(&list);
+        wl_array_release(&list);
+        entry->told = std::move(capabilities);
+        if (!xdg->m_initialCommit)
+            xdg->scheduleConfigure();
+    }
+
     // The toplevel of a Wayland window whose class ends as the environment
     // names through literal_class_suffix, compared without case, or null for
     // any other window.
@@ -775,6 +833,7 @@ namespace {
         followMaximize(window);
         tellLiteral(window);
         publish(window);
+        tellCapabilities(window);
     }
 
     void refreshAll() {
@@ -949,6 +1008,8 @@ namespace {
                 wrapEarly(*added, window);
         } else
             watched.pop_back();
+        // Before its first configure, which the client waits for to draw.
+        tellCapabilities(window);
     }
 
     // What was asked for before the window was mapped, now that it is. An X11
@@ -1082,7 +1143,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         HyprlandAPI::addNotification(handle, "[minimize] could not hook the layer arrangement, X11 applications may see a stale work area", CHyprColor{1.0, 0.6, 0.2, 1.0}, 5000);
     writeWorkArea();
 
-    return {"minimize", "Passes on requests to be minimised or maximised, keeps windows an environment holds from being resized, says whether a window would float, tells windows whether they are maximised or tiled and what may be done with them, keeps the X11 work area current, and lets go of focus for the shell's minimising", "yuki", "1.13"};
+    return {"minimize", "Passes on requests to be minimised or maximised, keeps windows an environment holds from being resized, says whether a window would float, tells windows whether they are maximised or tiled and what may be done with them, X11 and Wayland alike, keeps the X11 work area current, and lets go of focus for the shell's minimising", "yuki", "1.14"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
@@ -1099,8 +1160,11 @@ APICALL EXPORT void PLUGIN_EXIT() {
     policy.reset();
     maximizedByHyprland.clear();
     declareSupport();
-    for (const auto& window : Desktop::windowState()->windows())
+    for (const auto& window : Desktop::windowState()->windows()) {
         publish(window);
+        tellCapabilities(window);
+    }
+    capabilitiesTold.clear();
     for (auto& entry : watched)
         unwrapEarly(entry);
     watched.clear();

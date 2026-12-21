@@ -1,4 +1,4 @@
-"""What an X11 application is told it may do with its window.
+"""What an application is told it may do with its window.
 
 An application that draws its own title bar reads _NET_WM_ALLOWED_ACTIONS to
 know which of its buttons will be honoured, and first looks in the root
@@ -7,6 +7,10 @@ none of it. The environment says what it honours, in its compositor rules,
 and the minimize plugin tells each X11 window, as the window stands now. An
 application that finds the list declared but none on its window takes
 everything for allowed, so the two go together or not at all.
+
+A Wayland application is told the same through xdg_toplevel.wm_capabilities,
+for what of maximise, fullscreen and minimise the environment honours.
+Hyprland itself tells every window maximise and fullscreen, never minimise.
 
 Each environment is read here from its own rules, on a compositor of its own.
 The facts the lists rest on were measured on the bench as well: a floating X11
@@ -23,7 +27,7 @@ import time
 import pytest
 
 from bench.bench import SHELL, Bench, wait_until
-from bench.windows import X11Window
+from bench.windows import WaylandWindow, X11Window
 
 ACTION = "_NET_WM_ACTION_"
 EVERYTHING = ["CLOSE", "FULLSCREEN", "MAXIMIZE_HORZ", "MAXIMIZE_VERT", "MINIMIZE", "MOVE", "RESIZE"]
@@ -109,6 +113,56 @@ def x11():
             window.close()
         except Exception:
             window.kill()
+
+
+@pytest.fixture
+def wayland():
+    opened = []
+
+    def open_window(bench, name, **kwargs):
+        window = WaylandWindow(bench, f"bench.actions.{name}", **kwargs)
+        opened.append(window)
+        return window
+
+    yield open_window
+    for window in opened:
+        try:
+            window.close()
+        except Exception:
+            window.kill()
+
+
+def capabilities(window):
+    return window.state()["capabilities"]
+
+
+def told(window, expected, what):
+    return wait_until(lambda: capabilities(window) == expected, timeout=4, what=f"{what}: {expected}, last {capabilities(window)}")
+
+
+def test_a_wayland_window_in_blueberry_may_be_minimised(blueberry, wayland):
+    # Told before it is first shown, so the first frame already has the button.
+    window = wayland(blueberry, "wayland")
+    assert capabilities(window) == ["fullscreen", "maximize", "minimize"]
+    dispatch(blueberry, window, "tag", 'tag = "+maximized"')
+    told(window, ["fullscreen", "maximize", "minimize"], "the same while held")
+
+
+def test_a_wayland_window_in_ii_is_not_offered_minimising(ii, wayland):
+    window = wayland(ii, "wayland")
+    assert capabilities(window) == ["fullscreen", "maximize"]
+
+
+def test_a_wayland_window_is_told_again_when_the_rules_change(ii, wayland):
+    window = wayland(ii, "wayland-rules")
+    told(window, ["fullscreen", "maximize"], "what ii honours")
+    try:
+        ii.eval('hl.plugin.minimize.allowed_actions({ tiled = { "minimize", "close" }, floating = { "minimize" }, held = {} })')
+        told(window, ["minimize"], "what the new rules honour")
+        ii.eval("hl.plugin.minimize.allowed_actions(nil)")
+        told(window, ["fullscreen", "maximize"], "what Hyprland tells once nothing is said")
+    finally:
+        ii.reload()
 
 
 def test_the_actions_exist_before_any_window_is_told(tmp_path_factory):

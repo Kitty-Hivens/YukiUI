@@ -15,7 +15,8 @@ line on stdin with one line of JSON:
     fullscreen, unfullscreen   ask for fullscreen or to leave it
     present                    ask to be brought up, as a running application
                                does when it is started again
-    state                      what the window believes of itself
+    state                      what the window believes of itself, with what
+                               the compositor told it it may do
     keys                       the keys it has been given since last asked,
                                with the modifiers held, and forgets them
     clicks                     how many presses of a mouse button reached it
@@ -58,12 +59,19 @@ def state():
     # tiled-left and so on.
     surface = window.get_surface()
     toplevel = list(surface.get_state().value_nicks) if surface else []
+    # What of maximise, fullscreen and minimise the compositor said it honours,
+    # through xdg_toplevel.wm_capabilities, as GDK names them.
+    told = surface.get_capabilities() if surface else Gdk.ToplevelCapabilities(0)
+    capabilities = [name for name, flag in (("fullscreen", Gdk.ToplevelCapabilities.FULLSCREEN),
+                                            ("maximize", Gdk.ToplevelCapabilities.MAXIMIZE),
+                                            ("minimize", Gdk.ToplevelCapabilities.MINIMIZE)) if told & flag]
     return {
         "maximized": window.is_maximized(),
         "fullscreen": window.is_fullscreen(),
         "width": window.get_width(),
         "height": window.get_height(),
         "toplevel": sorted(toplevel),
+        "capabilities": capabilities,
     }
 
 
