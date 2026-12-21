@@ -8,6 +8,7 @@ import Quickshell.Io
 
 import qs.core
 import qs.core.services
+import qs.core.functions
 import qs.blueberry.looks
 import "../../core/functions/arrange.js" as Arrange
 
@@ -47,6 +48,16 @@ ColumnLayout {
     property string brightness: "none"
     property bool nightLight: false
     property bool shellAnswered: false
+
+    // Whether a shared screen shows the pointer, as xdph.conf says, and whether
+    // the portal has been started on what it says. Null until read.
+    property var castCursor: null
+    readonly property string castCursorHelper: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/screenShare/xdph-cursor.py"))
+
+    function readCastCursor() {
+        castCursorRead.running = false;
+        castCursorRead.running = true;
+    }
 
     /**
      * The scales a mode can run at, from 100% to 200%: those that leave the
@@ -206,6 +217,7 @@ ColumnLayout {
         root.resetDraft();
         Displays.reload();
         root.readShell();
+        root.readCastCursor();
         if (root.settings)
             root.settings.displaysTouched = true;
     }
@@ -287,6 +299,29 @@ ColumnLayout {
         id: readSoon
         interval: 400
         onTriggered: root.readShell()
+    }
+
+    Process {
+        id: castCursorRead
+        command: ["python3", root.castCursorHelper, "status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.castCursor = JSON.parse(text);
+                } catch (error) {
+                    root.castCursor = null;
+                }
+            }
+        }
+    }
+    Process {
+        id: castCursorWrite
+        onExited: root.readCastCursor()
+    }
+    Process {
+        id: portalRestart
+        command: ["systemctl", "--user", "restart", "xdg-desktop-portal-hyprland.service"]
+        onExited: root.readCastCursor()
     }
 
     spacing: ExLooks.settings.groupGap
@@ -671,6 +706,48 @@ ColumnLayout {
             glyph: "info"
             text: Translation.tr("Display information")
             description: `${root.selectedName}  ·  ${root.selectedOutput?.description ?? ""}`
+        }
+    }
+
+    // For every display, and for programs that leave it to the system: one
+    // that asks for the pointer either way is given what it asks for. The
+    // portal reads this only when it starts, so a change waits for a restart,
+    // which also drops whatever else the portal holds.
+    SettingsSection {
+        Layout.fillWidth: true
+        title: Translation.tr("Screen sharing")
+        visible: root.castCursor !== null
+
+        SettingsCard {
+            Layout.fillWidth: true
+            glyph: "arrow_selector_tool"
+            text: Translation.tr("Show the pointer")
+            description: Translation.tr("In programs that do not choose for themselves, Discord among them")
+
+            ExSwitch {
+                enabled: !castCursorWrite.running
+                checked: root.castCursor?.mode === "shown"
+                onToggled: {
+                    castCursorWrite.command = ["python3", root.castCursorHelper, "set", checked ? "shown" : "hidden"];
+                    castCursorWrite.running = true;
+                }
+            }
+        }
+        SettingsCard {
+            Layout.fillWidth: true
+            visible: (root.castCursor?.pending ?? false) && (root.castCursor?.running ?? false)
+            glyph: "restart_alt"
+            text: Translation.tr("Written, not in force yet")
+            description: root.castCursor?.sharing
+                ? Translation.tr("Restarting the portal stops the screen being shared now, and programs lose the global shortcuts they set through it until they set them again")
+                : Translation.tr("Restarting the portal makes programs lose the global shortcuts they set through it until they set them again")
+
+            ExButton {
+                kind: "accent"
+                enabled: !portalRestart.running
+                text: Translation.tr("Restart")
+                onClicked: portalRestart.running = true
+            }
         }
     }
 
