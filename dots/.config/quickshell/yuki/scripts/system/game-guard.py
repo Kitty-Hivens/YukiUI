@@ -277,6 +277,10 @@ class Guard:
         # pid -> {"start", "allowed", "label"}: moved onto the efficiency
         # cores, with the processors it was allowed before.
         self.pinned = {}
+        # When the mode last came on, in clock ticks since boot, as process
+        # start times are counted: what started after it may have been born on
+        # the efficiency cores without ever being moved. None while it is off.
+        self.engaged_since = None
         self.efficient = efficiency_cores()
         self.oom_saved = {}
         self.pending_kill = None
@@ -327,6 +331,8 @@ class Guard:
                 self.mem_streak = 0
                 self.cpu_streak = 0
                 self.cooldown_until = 0.0
+                self.engaged_since = int(self.uptime() * CLOCK_TICK)
+                self.write_pinned()
             else:
                 self.stand_down()
 
@@ -1096,19 +1102,53 @@ class Guard:
         return moved
 
     def unpin_all(self):
-        if not self.pinned:
+        if not self.pinned and self.engaged_since is None:
             return
-        for pid, entry in list(self.pinned.items()):
-            current = self.read_one(pid)
-            # Only the process that was moved, not another that has its id now.
-            if current is not None and current.starttime == entry["start"]:
-                self.set_allowed(pid, set(entry["allowed"]))
-        log("[guard] let %d processes back onto every core" % len(self.pinned))
-        self.pinned.clear()
+        if self.pinned:
+            for pid, entry in list(self.pinned.items()):
+                current = self.read_one(pid)
+                # Only the process that was moved, not another that has its id now.
+                if current is not None and current.starttime == entry["start"]:
+                    self.set_allowed(pid, set(entry["allowed"]))
+            log("[guard] let %d processes back onto every core" % len(self.pinned))
+            self.pinned.clear()
+        born = self.release_born_pinned()
+        if born:
+            log("[guard] let %d processes started during the game back onto every core" % born)
+        self.engaged_since = None
         self.write_pinned()
 
+    def release_born_pinned(self):
+        """
+        Lets back onto every core what was started while the mode was on.
+
+        A child takes the cores its parent was allowed, so whatever a moved
+        process started in the meantime was born on the efficiency cores. It
+        was never moved, so it was never recorded either, and putting back
+        only the record left a build daemon started during a game on those
+        cores for as long as it lived, along with every worker it started
+        after the game was over. Exactly the efficiency cores is what this
+        program sets, as in release_game, so that is the only mask widened,
+        and only in what started after the mode came on.
+        """
+        if not self.efficient or self.engaged_since is None or self.config["dryRun"]:
+            return 0
+        every = cpu_list((read_text("/sys/devices/system/cpu/online") or b"").decode("ascii", "replace"))
+        if not every or every == self.efficient:
+            return 0
+        released = 0
+        for proc in self.scan().values():
+            if proc.starttime < self.engaged_since:
+                continue
+            if self.set_allowed_where(proc.pid, self.efficient, every):
+                released += 1
+        return released
+
     def write_pinned(self):
-        payload = {str(pid): entry for pid, entry in self.pinned.items()}
+        payload = {
+            "since": self.engaged_since,
+            "pids": {str(pid): entry for pid, entry in self.pinned.items()},
+        }
         try:
             os.makedirs(RUNTIME_DIR, mode=0o700, exist_ok=True)
             tmp = PINNED_PATH + ".new"
@@ -1126,6 +1166,13 @@ class Guard:
             payload = json.loads(raw)
         except ValueError:
             return
+        if not isinstance(payload, dict):
+            return
+        # An older record is only the table of moved processes.
+        if "pids" in payload:
+            since = payload.get("since")
+            self.engaged_since = since if isinstance(since, int) else None
+            payload = payload.get("pids") or {}
         for pid, entry in payload.items():
             try:
                 self.pinned[int(pid)] = {"start": int(entry["start"]), "allowed": [int(cpu) for cpu in entry["allowed"]],
