@@ -1831,5 +1831,6 @@
   "In programs that do not choose for themselves, Discord among them": "В программах, которые не выбирают сами, например в Discord",
   "Written, not in force yet": "Записано, но ещё не действует",
   "Restarting the portal stops the screen being shared now, and programs lose the global shortcuts they set through it until they set them again": "Перезапуск портала остановит идущую демонстрацию, а программы потеряют заданные через него глобальные сочетания клавиш, пока не зададут их заново",
-  "Restarting the portal makes programs lose the global shortcuts they set through it until they set them again": "После перезапуска портала программы потеряют заданные через него глобальные сочетания клавиш, пока не зададут их заново"
+  "Restarting the portal makes programs lose the global shortcuts they set through it until they set them again": "После перезапуска портала программы потеряют заданные через него глобальные сочетания клавиш, пока не зададут их заново",
+  "What others see of your screen": "Что другие видят на вашем экране"
 }

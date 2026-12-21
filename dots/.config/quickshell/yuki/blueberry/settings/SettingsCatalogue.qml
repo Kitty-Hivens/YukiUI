@@ -29,7 +29,8 @@ QtObject {
             name: Translation.tr("System"),
             glyph: "computer",
             pages: [
-                { key: "display", name: Translation.tr("Display"), glyph: "desktop_windows", description: Translation.tr("Screens, resolution, scale"), keywords: "monitor screen resolution scale refresh brightness night light hdr vrr rotation share sharing cast stream cursor pointer", component: "DisplayPage.qml" },
+                { key: "display", name: Translation.tr("Display"), glyph: "desktop_windows", description: Translation.tr("Screens, resolution, scale"), keywords: "monitor screen resolution scale refresh brightness night light hdr vrr rotation", component: "DisplayPage.qml" },
+                { key: "screenshare", name: Translation.tr("Screen sharing"), glyph: "screen_share", description: Translation.tr("What others see of your screen"), keywords: "share sharing cast stream cursor pointer discord vesktop portal", component: "ScreenSharePage.qml" },
                 { key: "sound", name: Translation.tr("Sound"), glyph: "volume_up", description: Translation.tr("Output, input, volume"), keywords: "audio volume speaker microphone mixer", component: "SoundPage.qml" },
                 { key: "notifications", name: Translation.tr("Notifications"), glyph: "notifications", description: Translation.tr("Do not disturb, what is kept"), keywords: "alerts do not disturb", component: "NotificationsPage.qml" },
                 { key: "power", name: Translation.tr("Power"), glyph: "bolt", description: Translation.tr("Power mode, battery, keeping awake"), keywords: "battery sleep power profile idle lock suspend shell memory ready fast launcher", component: "PowerPage.qml" },

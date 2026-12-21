@@ -30,8 +30,26 @@ AbstractButton {
     readonly property bool grouped: root.parent?.settingsRows === true
     /** The control, at the far end. */
     default property alias control: controlSlot.data
+    /**
+     * For a row that comes and goes while the page is up: it closes upwards
+     * and opens downwards, as an expander's rows do, where `visible` makes it
+     * jump. Set `animated` false for a change nobody watched happen, the
+     * first answer a page waited for.
+     */
+    property bool shown: true
+    property bool animated: true
+    property real reveal: root.shown ? 1 : 0
+    Behavior on reveal {
+        enabled: root.animated
+        NumberAnimation {
+            duration: ExLooks.motion.normal
+            easing.type: Easing.OutCubic
+        }
+    }
+    visible: root.reveal > 0
 
     readonly property var metrics: ExLooks.settings
+    readonly property real fullHeight: Math.max(root.metrics.rowHeight + (root.description.length > 0 ? 8 : 0), row.implicitHeight + 2 * ExLooks.spacing.m)
     readonly property bool showsGlyph: root.glyph.length > 0 || root.iconSource.length > 0
     /** The first row the group shows, with no rule above it, and the last; their corners are the plate's. */
     readonly property bool firstShown: root.grouped ? root.parent?.firstRow === root
@@ -48,7 +66,9 @@ AbstractButton {
     /** A row an expander opens onto starts under the text of the row it opens from. */
     readonly property real leftEdge: root.flat ? 2 * root.metrics.rowPadding + root.metrics.rowChip : root.metrics.rowPadding
 
-    implicitHeight: Math.max(root.metrics.rowHeight + (root.description.length > 0 ? 8 : 0), row.implicitHeight + 2 * ExLooks.spacing.m)
+    implicitHeight: root.fullHeight * root.reveal
+    clip: root.reveal < 1
+    opacity: root.reveal
 
     // Inside the row, whose neighbours would cover what stood outside it.
     ExFocusRing {
@@ -92,7 +112,12 @@ AbstractButton {
         RowLayout {
             id: row
 
-            anchors.fill: parent
+            // Kept at full height while the row closes or opens, uncovered
+            // rather than squeezed.
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: root.reveal < 1 ? root.fullHeight : parent.height
             anchors.leftMargin: root.leftEdge
             anchors.rightMargin: root.metrics.rowPadding
             spacing: root.metrics.rowPadding

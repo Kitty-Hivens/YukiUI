@@ -8,7 +8,10 @@ among them, gets what `screencopy:cursor_mode` sets, and with it unset the
 pointer is left out. So the one place a person can decide this is that key.
 
 xdph reads its configuration once, at start, so a value written here is in
-force only from its next start. `status` says whether that has happened yet.
+force only from its next start. `status` says whether what is written differs
+from what is in force. What is in force is the file as it was when xdph
+started, so before the first write after a start the value is noted down: a
+switch turned and turned back is then known to change nothing.
 
     status          print JSON: mode, path, pending, running, sharing
     set <mode>      write the mode, "shown" or "hidden"
@@ -26,6 +29,11 @@ UNIT = "xdg-desktop-portal-hyprland.service"
 MODES = {"shown": 2, "hidden": 1}
 KEY = re.compile(r"^(\s*)(screencopy:)?cursor_mode\s*=.*$", re.MULTILINE)
 BLOCK = re.compile(r"^\s*screencopy\s*\{[^\n]*\n", re.MULTILINE)
+
+
+def in_force_path() -> Path:
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "quickshell" / "user" / "xdph-cursor-in-force.json"
 
 
 def config_path() -> Path:
@@ -90,14 +98,50 @@ def sharing() -> bool:
     return "xdph-streaming-" in listing
 
 
+def file_mode(path: Path) -> int:
+    """The mode as it acts: unset hides the pointer just as 1 does."""
+    mode = read_mode(path.read_text(encoding="utf-8")) if path.is_file() else 0
+    return mode if mode == 2 else 1
+
+
+def unchanged_since(path: Path, started: float) -> bool:
+    # Second precision is enough: nobody turns the switch and restarts the
+    # portal within one second.
+    return not path.is_file() or path.stat().st_mtime <= started
+
+
+def mode_in_force(path: Path, started: float | None) -> int | None:
+    """The mode the running xdph started with, or None if that is not known."""
+    if started is None:
+        return None
+    if unchanged_since(path, started):
+        return file_mode(path)
+    try:
+        noted = json.loads(in_force_path().read_text(encoding="utf-8"))
+        if abs(float(noted["started"]) - started) < 1:
+            return int(noted["mode"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def note_in_force(path: Path, started: float | None) -> None:
+    """Notes what the running xdph started with, while the file still says it."""
+    if started is None or not unchanged_since(path, started):
+        return
+    target = in_force_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps({"started": started, "mode": file_mode(path)}), encoding="utf-8")
+
+
 def status() -> dict:
     path = config_path()
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
-    mode = read_mode(text)
+    mode = file_mode(path)
     started = portal_started_at()
-    # Written after the portal started: on disk, not yet what it does. Second
-    # precision is enough, a person does not toggle and restart in one second.
-    pending = path.is_file() and started is not None and path.stat().st_mtime > started
+    in_force = mode_in_force(path, started)
+    # Not knowing what is in force counts as a difference: a restart is then
+    # offered once too often rather than once too few.
+    pending = started is not None and in_force != mode
     return {
         "mode": "shown" if mode == 2 else "hidden",
         "path": str(path),
@@ -114,8 +158,8 @@ def main() -> int:
         return 0
     if len(sys.argv) == 3 and sys.argv[1] == "set" and sys.argv[2] in MODES:
         path = config_path()
-        current = read_mode(path.read_text(encoding="utf-8")) if path.is_file() else 0
-        if current != MODES[sys.argv[2]]:
+        if file_mode(path) != MODES[sys.argv[2]]:
+            note_in_force(path, portal_started_at())
             write_mode(path, MODES[sys.argv[2]])
         return 0
     sys.stderr.write(__doc__)
