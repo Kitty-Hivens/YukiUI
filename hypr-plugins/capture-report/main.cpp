@@ -14,8 +14,17 @@
 // The whole list each time rather than what started and what stopped, so a
 // shell that missed one hears the truth with the next. The shell asks for it
 // again as it starts with hl.plugin.capture_report.announce().
+//
+// Hyprland calls a capture over once half a second went by without a frame, and
+// a recorder is given a frame only as the screen changes. So on a screen that
+// stands still a recorder was taken off the list, still waiting for the next
+// frame and given it with the next change. A program with a frame asked for and
+// not given yet is on the list as well. Nothing says when it stops waiting, so
+// while there is one the list is looked at again every second. It is reported
+// when it differs from the one before.
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
+#include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/ipc/s2/S2.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
@@ -26,6 +35,8 @@
 #include <wayland-server-core.h>
 #include <lua.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <format>
 #include <fstream>
 #include <string>
@@ -43,6 +54,11 @@ namespace {
     // so it can be taken back as the plugin is unloaded: its code goes with
     // the plugin. Several changes in one turn need one report.
     uint64_t            announceLater = 0;
+    // The list last reported, so it is reported again only once it changes.
+    std::string         reported = "[]";
+    // Looks at the list again while a program on it waits for a frame.
+    SP<CEventLoopTimer> lookAgain;
+    constexpr auto      LOOK_AGAIN = std::chrono::seconds(1);
 
     std::string processName(pid_t pid) {
         std::ifstream file(std::format("/proc/{}/comm", pid));
@@ -64,9 +80,35 @@ namespace {
         return out + "\"";
     }
 
-    std::string capturers() {
-        std::string out   = "[";
-        bool        first = true;
+    // Whether the program is still there. Hyprland keeps the session of one
+    // that took the screen through wlr-screencopy after it has gone, with a
+    // pointer to a client no longer there.
+    bool connected(const wl_client* client) {
+        wl_client* other = nullptr;
+        wl_client_for_each(other, wl_display_get_client_list(g_pCompositor->m_wlDisplay)) {
+            if (other == client)
+                return true;
+        }
+        return false;
+    }
+
+    // Whether a frame was asked for and is not given yet.
+    bool waits(const Screenshare::CScreenshareSession* session) {
+        return std::ranges::any_of(Screenshare::mgr()->m_pendingFrames, [session](const auto& frame) {
+            return frame.valid() && frame->m_shared && frame->m_session.get() == session && !frame->done();
+        });
+    }
+
+    struct SCapturers {
+        std::string list;
+        // One of them is on it only for the frame it waits for.
+        bool        waiting = false;
+    };
+
+    SCapturers capturers() {
+        std::string out     = "[";
+        bool        first   = true;
+        bool        waiting = false;
         const auto& manager = Screenshare::mgr();
         if (manager) {
             for (const auto& weak : manager->m_sessions) {
@@ -76,8 +118,9 @@ namespace {
                 if (!weak.valid())
                     continue;
                 const auto* session = weak.get();
-                if (!session || session->m_stopped || !session->m_sharing || !session->m_client)
+                if (!session || session->m_stopped || !session->m_client || !(session->m_sharing || waits(session)) || !connected(session->m_client))
                     continue;
+                waiting = waiting || !session->m_sharing;
                 pid_t pid = 0;
                 uid_t uid = 0;
                 gid_t gid = 0;
@@ -87,23 +130,34 @@ namespace {
                 first = false;
             }
         }
-        return out + "]";
+        return {out + "]", waiting};
+    }
+
+    void report() {
+        const auto now = capturers();
+        if (lookAgain)
+            lookAgain->updateTimeout(now.waiting ? std::optional<Time::steady_dur>(LOOK_AGAIN) : std::nullopt);
+        if (now.list == reported || !IPC::Socket2::sock())
+            return;
+        reported = now.list;
+        IPC::Socket2::sock()->postEvent({.event = "capturers", .data = now.list});
     }
 
     // On the next turn of the loop, once the session that started or stopped
     // has settled whether it is sharing.
-    void announceSoon() {
+    void reportSoon() {
         if (!g_pEventLoopManager || announceLater != 0)
             return;
         announceLater = g_pEventLoopManager->doLater([] {
             announceLater = 0;
-            if (IPC::Socket2::sock())
-                IPC::Socket2::sock()->postEvent({.event = "capturers", .data = capturers()});
+            report();
         });
     }
 
+    // Whoever asks has not heard the list, so it is told whatever it is.
     int announce(lua_State*) {
-        announceSoon();
+        reported.clear();
+        reportSoon();
         return 0;
     }
 }
@@ -122,14 +176,20 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         throw std::runtime_error("[capture-report] version mismatch");
     }
 
-    stateListener = Event::bus()->m_events.screenshare.state.listen([](bool, uint8_t, const std::string&) { announceSoon(); });
+    lookAgain = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { report(); }, nullptr);
+    if (g_pEventLoopManager)
+        g_pEventLoopManager->addTimer(lookAgain);
+    stateListener = Event::bus()->m_events.screenshare.state.listen([](bool, uint8_t, const std::string&) { reportSoon(); });
     HyprlandAPI::addLuaFunction(handle, "capture_report", "announce", announce);
 
-    return {"capture-report", "Reports on the event socket which programs are taking the screen", "yuki", "1.0"};
+    return {"capture-report", "Reports on the event socket which programs are taking the screen", "yuki", "1.1"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
     stateListener.reset();
     if (g_pEventLoopManager && announceLater != 0)
         g_pEventLoopManager->removeDoLater(announceLater);
+    if (g_pEventLoopManager && lookAgain)
+        g_pEventLoopManager->removeTimer(lookAgain);
+    lookAgain.reset();
 }

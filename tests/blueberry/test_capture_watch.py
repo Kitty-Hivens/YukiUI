@@ -147,7 +147,10 @@ def screen_takers(shell) -> list[str]:
 
 def test_a_program_taking_the_screen_from_the_compositor_is_named(bench, watch, tmp_path):
     # Named by the capture-report plugin, which the bench loads. A screenshot
-    # takes the screen for a moment and is not shown at all.
+    # takes the screen for a moment and is not shown at all. The screen stands
+    # still, with the compositor's own notice off it: a recorder that was only
+    # seen while something moved was not shown there.
+    bench.hyprctl("dismissnotify")
     subprocess.run(["grim", "-o", OUTPUT, str(tmp_path / "shot.png")], env=bench.environment(), check=True)
     time.sleep(1.5)
     assert screen_takers(watch) == []
