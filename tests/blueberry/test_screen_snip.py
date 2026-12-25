@@ -14,6 +14,7 @@ from PIL import Image
 
 from bench.bench import OUTPUT, SHELL, wait_until
 from bench.shell import Shell
+from core.test_scanout_capture import Game, is_the_games, scanout  # noqa: F401
 
 PROBE = SHELL / "benchScreenSnipProbe.qml"
 SOURCE = """import QtQuick
@@ -146,6 +147,45 @@ def test_print_screen_opens_it(bench, desk, snip):
     wait_until(lambda: is_open(snip), what="Print Screen to open the snipping tool")
     assert snip.call("snipProbe", "media") == "image"
     snip.call("region", "close")
+
+
+def test_it_takes_a_game_scanned_out_directly(bench, desk, snip, scanout):  # noqa: F811
+    # The capture the tool shows failed over such a game, and the key did
+    # nothing to be seen.
+    game = Game(bench, "AB30")
+    try:
+        game.wait_for_scanout()
+        open_tool(bench, snip)
+        pointer = desk.pointer()
+        pointer.move(700, 400)
+        pointer.press()
+        pointer.glide(900, 500)
+        pointer.release()
+        wait_until(lambda: not is_open(snip), what="the tool to close")
+        picture = clipboard_image(bench)
+        assert picture.size == (200, 100)
+        pixel = picture.convert("RGB").getpixel((100, 50))
+        assert is_the_games(pixel), f"the picture is not of the game: {pixel}"
+    finally:
+        game.close()
+
+
+def test_a_capture_that_fails_closes_it(bench, desk, snip):
+    # The picture of the capture before stays in its place, and a capture that
+    # cannot be written over it fails. The tool showed that old picture for
+    # the screen, or with none to show stayed open unseen.
+    open_tool(bench, snip)
+    snip.call("region", "close")
+    wait_until(lambda: not snip_layer_up(bench), what="the tool to go")
+    capture = bench.runtime_dir / "media/screenshot" / f"image-{OUTPUT}"
+    capture.chmod(0o400)
+    try:
+        snip.call("region", "screenshot")
+        wait_until(lambda: not is_open(snip), what="the tool to close")
+        assert not snip_layer_up(bench)
+        assert "could not be captured" in snip.log.read_text()
+    finally:
+        capture.unlink()
 
 
 def test_the_record_key_opens_it_for_a_video(bench, desk, snip):

@@ -28,7 +28,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SHELL = REPO / "dots/.config/quickshell/yuki"
 RULES = SHELL / "environments/blueberry/compositor/rules.lua"
-PLUGINS = ("minimize", "layer-refocus", "press-report", "drag-report", "capture-report", "border-resize", "window-icons", "pen-lock")
+PLUGINS = ("minimize", "layer-refocus", "press-report", "drag-report", "capture-report", "border-resize", "window-icons", "pen-lock", "scanout-feedback")
 
 OUTPUT = "BENCH"
 WIDTH, HEIGHT = 1920, 1080
@@ -131,6 +131,7 @@ class Bench:
         builds.append(["make", "-s", "-C", str(REPO / "helpers/tray"), f"OUT={self.tray_keeper}"])
         builds.append(["make", "-s", "-C", str(REPO / "tests/bench/data_control"), f"OUT={self.data_control_client}"])
         builds.append(["make", "-s", "-C", str(REPO / "tests/bench/locked"), f"OUT={self.locked_client}"])
+        builds.append(["make", "-s", "-C", str(REPO / "tests/bench/scanout"), f"OUT={self.scanout_client}"])
         builds.append(["make", "-s", "-C", str(REPO / "tests/bench/icon_window"), f"OUT={self.icon_window_client}"])
         for command in builds:
             result = subprocess.run(command, capture_output=True, text=True)
@@ -155,6 +156,11 @@ class Bench:
     def locked_client(self) -> Path:
         """A fullscreen window that locks the pointer, as a game with raw input does."""
         return self.build / "locked"
+
+    @property
+    def scanout_client(self) -> Path:
+        """A fullscreen window shown from a buffer of a chosen format, as a game is."""
+        return self.build / "scanout"
 
     @property
     def icon_window_client(self) -> Path:

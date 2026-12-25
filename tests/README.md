@@ -14,6 +14,7 @@ build and run, and a running Hyprland session to start from:
   (`pkg-config hyprland`), `make` and a C++ compiler, for the plugins
 - `qs` (Quickshell)
 - `wayland-scanner` and a C compiler, for the bench's pointer
+- libgbm and libdrm, for the window that is scanned out directly
 - Python with `pytest`, PyGObject with GTK 4, and `python-xlib`
 
 ## What a run does

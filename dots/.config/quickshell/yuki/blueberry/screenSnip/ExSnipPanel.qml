@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 
 import qs.core
@@ -37,7 +38,21 @@ PanelWindow {
     TempScreenshotProcess {
         screen: window.modelData
         screenshotPath: window.capturePath
-        onExited: window.ready = true
+        stderr: StdioCollector {
+            id: captureErrors
+        }
+        // A capture that failed leaves the picture of an earlier one, or half
+        // of it, in the same place. And the tool with nothing to show is not
+        // seen, so it is not left open.
+        onExited: exitCode => {
+            if (exitCode === 0) {
+                window.ready = true;
+                return;
+            }
+            console.warn(`[Snip] ${window.modelData.name} could not be captured: ${captureErrors.text.trim()}`);
+            if (window.leading)
+                window.snip.close();
+        }
     }
 
     screen: window.modelData

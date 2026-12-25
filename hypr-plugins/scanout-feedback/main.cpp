@@ -47,6 +47,14 @@
 // cursor stayed over a game that asked for the arrow. So once a commit of the
 // scanout has taken the cursor to the screen,
 // the next shape is drawn into the other buffer, as after any other commit.
+//
+// A capture of the screen is offered the format the output is in, which is the
+// game's while a game is scanned out, and for as long as it is kept after that.
+// Hyprland knows no capture format for some of those, a game drawing through
+// Vulkan has one, and offers ARGB8888 in its place, only to refuse the buffer
+// made of it: every screenshot and recording of the game failed at once. What
+// a capture gets is drawn by the compositor and not the game's buffer, so it is
+// offered the output's own format instead.
 
 // What the cursor has drawn on each monitor is kept privately by the pointer
 // manager. Included before anything else could include it without this, and
@@ -104,8 +112,10 @@ namespace {
 
     using Attempt              = bool (*)(Monitor::CMonitor*);
     using Leave                = void (*)(Monitor::CMonitor*);
+    using ReadFormat           = uint32_t (*)(Monitor::CMonitor*);
     CFunctionHook* attemptHook = nullptr;
     CFunctionHook* leaveHook   = nullptr;
+    CFunctionHook* readHook    = nullptr;
 
     // The fullscreen window still shown on a monitor's own workspace.
     PHLWINDOW gameOn(const PHLMONITOR& monitor) {
@@ -245,6 +255,17 @@ namespace {
             self->m_prevDrmFormat = it->second.format;
         return scannedOut;
     }
+
+    // The format a capture is offered: the output's own while it is in a
+    // game's, made 8 bit when the setting asks for it, as Hyprland does.
+    uint32_t readFormat(Monitor::CMonitor* self) {
+        static auto    PFORCE8BIT = CConfigValue<Config::INTEGER>("misc:screencopy_force_8b");
+        const auto     kept       = formats.find(self);
+        const uint32_t own        = kept != formats.end() ? kept->second.format : self->m_directScanoutIsActive ? self->m_prevDrmFormat : DRM_FORMAT_INVALID;
+        if (own == DRM_FORMAT_INVALID)
+            return reinterpret_cast<ReadFormat>(readHook->m_original)(self);
+        return *PFORCE8BIT ? DRM_FORMAT_XRGB8888 : own;
+    }
 }
 
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
@@ -290,8 +311,16 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         leaveHook = HyprlandAPI::createFunctionHook(handle, leaveTarget, reinterpret_cast<void*>(&leave));
     if (!leaveHook || !leaveHook->hook())
         HyprlandAPI::addNotification(handle, "[scanout-feedback] could not hook leaving scanout, a notification over a game may make it stutter", CHyprColor{1.0, 0.6, 0.2, 1.0}, 5000);
+    void* readTarget = nullptr;
+    for (const auto& match : HyprlandAPI::findFunctionsByName(handle, "getPreferredReadFormat"))
+        if (match.demangled.find("CMonitor::getPreferredReadFormat") != std::string::npos)
+            readTarget = match.address;
+    if (readTarget)
+        readHook = HyprlandAPI::createFunctionHook(handle, readTarget, reinterpret_cast<void*>(&readFormat));
+    if (!readHook || !readHook->hook())
+        HyprlandAPI::addNotification(handle, "[scanout-feedback] could not hook the capture format, a screenshot of a game may fail", CHyprColor{1.0, 0.6, 0.2, 1.0}, 5000);
 
-    return {"scanout-feedback", "Offers direct scanout to the subsurface a fullscreen window is shown from, holds it until its buffers are made for it, and keeps the cursor shape current during it", "yuki", "1.3"};
+    return {"scanout-feedback", "Offers direct scanout to the subsurface a fullscreen window is shown from, holds it until its buffers are made for it, and keeps the cursor shape current and the screen capturable during it", "yuki", "1.4"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
