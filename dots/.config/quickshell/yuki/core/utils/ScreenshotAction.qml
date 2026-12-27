@@ -23,6 +23,9 @@ Singleton {
     }
 
     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
+    readonly property bool searchesWithLens: root.imageSearchEngineBaseUrl.startsWith("https://lens.google.com/")
+    // Where an engine other than Lens fetches the picture from. The host is
+    // gone, so until there is another these searches end in the notification.
     property string fileUploadApiEndpoint: "https://uguu.se/upload"
 
     /**
@@ -53,9 +56,13 @@ Singleton {
                 return run('magick "$1" -crop "$2" +repage - | "$3" -f - && rm -- "$1"',
                     Config.options.regionSelector.annotation.useSatty ? "satty" : "swappy");
             case ScreenshotAction.Action.Search:
-                return run('magick "$1" -crop "$2" +repage "$1" && '
-                    + 'url=$(curl -sF "files[]=@$1" "$4" | jq -r ".files[0].url") && gio open -- "$3$url" && rm -- "$1"',
-                    root.imageSearchEngineBaseUrl, root.fileUploadApiEndpoint);
+                return run('magick "$1" -crop "$2" +repage "$1" && ' + (root.searchesWithLens
+                        ? 'bash "$5" "$1" "$6"'
+                        : '{ url=$(curl -sF "files[]=@$1" "$4" | jq -er ".files[0].url") && gio open -- "$3$url"; }')
+                    + ' || notify-send -a Shell -- "$7" "$8"; rm -f -- "$1"',
+                    root.imageSearchEngineBaseUrl, root.fileUploadApiEndpoint,
+                    Directories.lensSearchScriptPath, Translation.tr("Uploading to Google Lens..."),
+                    Translation.tr("Image search"), Translation.tr("Could not send the picture"));
             case ScreenshotAction.Action.CharRecognition:
                 return run('magick "$1" -crop "$2" +repage "$1" && '
                     + 'tesseract "$1" stdout -l "$(tesseract --list-langs | awk \'NR>1{print $1}\' | paste -sd+)" | wl-copy && rm -- "$1"');

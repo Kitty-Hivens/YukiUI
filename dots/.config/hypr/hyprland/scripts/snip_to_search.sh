@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-grim -g "$(slurp)" /tmp/image.png
-imageLink=$(curl -sF files[]=@/tmp/image.png 'https://uguu.se/upload' | jq -r '.files[0].url')
-xdg-open "https://lens.google.com/uploadbyurl?url=${imageLink}"
-rm /tmp/image.png
+# Looks a region of the screen up with Google Lens while the shell is not running.
+shot=$(mktemp --suffix=.png)
+trap 'rm -f -- "$shot"' EXIT
+region=$(slurp) && grim -g "$region" "$shot" &&
+    bash "$HOME/.config/quickshell/${qsConfig:-yuki}/scripts/images/lens-search.sh" "$shot"
