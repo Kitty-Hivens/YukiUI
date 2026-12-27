@@ -81,7 +81,11 @@ runtime mounting possible at all.
     }
 
 `compositor` is the rule file the shell hands Hyprland while this environment
-is up. `welcome` is the window opened on the first run, a file in the shell
+is up. `compositorParts`, a list of names, puts rules several environments
+share ahead of it: `"floating"` is `core/compositor/floating.lua`, what a
+desktop of overlapping windows needs from the compositor, which the
+environment's own rules turn on. `core/WindowPlacement.qml` and
+`core/WindowSnap.qml` are the shell's half of the same. `welcome` is the window opened on the first run, a file in the shell
 root named without a path; an environment that names none is not greeted with
 another's. `files` is read by the installer only: what of the shell's tree
 belongs to this environment outside its own directory here.

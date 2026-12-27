@@ -28,6 +28,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SHELL = REPO / "dots/.config/quickshell/yuki"
 RULES = SHELL / "environments/blueberry/compositor/rules.lua"
+# The parts environments share, which the shell writes ahead of the rules of the
+# ones that name them. Each only offers what it holds, so all are read.
+SHARED_RULES = sorted((SHELL / "core/compositor").glob("*.lua"))
 PLUGINS = ("minimize", "layer-refocus", "press-report", "drag-report", "capture-report", "border-resize", "window-icons", "pen-lock", "scanout-feedback")
 
 OUTPUT = "BENCH"
@@ -100,11 +103,12 @@ class EventLog:
 
 
 class Bench:
-    def __init__(self, root: Path, rules: Path = RULES):
+    def __init__(self, root: Path, rules: Path = RULES, plugins: tuple[str, ...] = PLUGINS):
         self.root = root
         # The environment whose compositor rules it runs under: the
         # Blueberry's unless a test of another brings that one's.
         self.rules = rules
+        self.plugins = plugins
         self.home = root / "home"
         self.build = root / "build"
         self.config_home = root / "config"
@@ -124,7 +128,7 @@ class Bench:
 
     def _build(self):
         self.build.mkdir(parents=True, exist_ok=True)
-        builds = [["make", "-s", "-C", str(REPO / "hypr-plugins" / name), f"OUT={self.build / name}.so"] for name in PLUGINS]
+        builds = [["make", "-s", "-C", str(REPO / "hypr-plugins" / name), f"OUT={self.build / name}.so"] for name in self.plugins]
         builds.append(["make", "-s", "-C", str(REPO / "tests/bench/pointer"), f"OUT={self.build / 'pointer'}"])
         builds.append(["make", "-s", "-C", str(REPO / "tests/bench/keyboard"), f"OUT={self.keyboard_tool}"])
         builds.append(["make", "-s", "-C", str(REPO / "helpers/clip"), f"OUT={self.clip_tool}"])
@@ -193,7 +197,8 @@ class Bench:
         return self.config_home / "hypr/hyprland/shellOverrides/environment.lua"
 
     def _config(self) -> Path:
-        loads = "\n".join(f'hl.plugin.load("{self.build / name}.so")' for name in PLUGINS)
+        loads = "\n".join(f'hl.plugin.load("{self.build / name}.so")' for name in self.plugins)
+        shared = "\n".join(f'dofile("{part}")' for part in SHARED_RULES)
         text = f"""-- Written by tests/bench/bench.py for one test run.
 hl.config({{
     animations = {{ enabled = false }},
@@ -211,6 +216,7 @@ hl.monitor({{ output = "WAYLAND-1", disabled = true }})
 
 -- The environment's rules, with their state kept in this run.
 HOME = "{self.home}"
+{shared}
 dofile("{self.rules}")
 
 -- Where the shell writes the rules of the environment that is up, read as the

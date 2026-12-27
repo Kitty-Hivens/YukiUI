@@ -2,7 +2,7 @@
 
 Its tags hold a window at its size and square its corners only while its
 rules name them, but they are its own marks, and it takes them off as it goes.
-The Lua it runs is taken from ExPlacement.releaseAll and run here as it runs
+The Lua it runs is taken from WindowPlacement.releaseAll and run here as it runs
 it: the bench brings up no environments, so there is no switch to make.
 """
 
@@ -12,7 +12,7 @@ import time
 from bench.bench import SHELL
 from blueberry.test_maximize import is_maximized
 
-SOURCE = (SHELL / "blueberry/windows/ExPlacement.qml").read_text()
+SOURCE = (SHELL / "core/WindowPlacement.qml").read_text()
 LUA = re.search(r"function releaseAll\(\).*?\"eval\", `(.*?)`", SOURCE, re.S).group(1)
 
 

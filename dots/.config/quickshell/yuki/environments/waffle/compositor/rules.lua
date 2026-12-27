@@ -17,29 +17,26 @@ hl.env("UWSM_FINALIZE_VARNAMES", "PLASMA_INTEGRATION_USE_PORTAL")
 -- of minimising it.
 hl.config({ input = { follow_mouse = 2 } })
 
--- Windows tile here, so the keys that place them work on the layout: the split
--- ratio, a window taken out of the tiling and put back, Hyprland's own
--- maximise, and focus moved in a direction.
-hl.bind("SUPER + Semicolon", hl.dsp.layout("splitratio -0.1"), { repeating = true })
-hl.bind("SUPER + Apostrophe", hl.dsp.layout("splitratio +0.1"), { repeating = true })
-hl.bind("SUPER + ALT + Space", hl.dsp.window.float({ action = "toggle" }), { description = "Window: Float/Tile" })
-hl.bind("SUPER + D", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }),
-    { description = "Window: Maximize" })
-for _, arrow in ipairs({ "Left", "Right", "Up", "Down" }) do
-    hl.bind("SUPER + " .. arrow, hl.dsp.focus({ direction = arrow:sub(1, 1):lower() }), { description = "Window: Focus " .. arrow })
+-- Windows overlap, as on Windows: from core/compositor/floating.lua. The shell
+-- hears a window ask to be maximised only through the minimize plugin, so a
+-- machine without it, or with one not built yet for a new Hyprland, tiles
+-- instead, and the keys that place windows work on the layout.
+if hl.plugin.minimize then
+    YUKI_FLOATING_DESKTOP()
+else
+    hl.bind("SUPER + Semicolon", hl.dsp.layout("splitratio -0.1"), { repeating = true })
+    hl.bind("SUPER + Apostrophe", hl.dsp.layout("splitratio +0.1"), { repeating = true })
+    hl.bind("SUPER + ALT + Space", hl.dsp.window.float({ action = "toggle" }), { description = "Window: Float/Tile" })
+    hl.bind("SUPER + D", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }),
+        { description = "Window: Maximize" })
+    for _, arrow in ipairs({ "Left", "Right", "Up", "Down" }) do
+        hl.bind("SUPER + " .. arrow, hl.dsp.focus({ direction = arrow:sub(1, 1):lower() }), { description = "Window: Focus " .. arrow })
+    end
 end
 
--- What an X11 application may do with its window from a title bar of its own,
--- told to it as it is honoured here. A tiled window is placed by the layout,
--- which takes no move or resize from the application. Minimising is the
--- shell's, maximising Hyprland's own, and the window is told when it is.
-if hl.plugin.minimize and hl.plugin.minimize.allowed_actions then
-    hl.plugin.minimize.allowed_actions({
-        tiled = { "minimize", "maximize", "fullscreen", "close" },
-        floating = { "move", "resize", "minimize", "maximize", "fullscreen", "close" },
-        held = { "minimize", "maximize", "fullscreen", "close" },
-    })
-end
+-- The pane showing where a dragged window would snap is acrylic, so what is
+-- behind it is blurred as it is, windows included. The shell fades it itself.
+hl.layer_rule({ match = { namespace = "^(quickshell:wSnapPreview)$" }, no_anim = true, blur = true, ignore_alpha = 0.1, xray = false })
 
 -- Touchpad gestures. Each environment has its own, since a gesture once made
 -- cannot be taken back short of a reload: three fingers move the window under

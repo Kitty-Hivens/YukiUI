@@ -2,10 +2,10 @@
 # Puts the compositor rules of the environment that is up where the compositor
 # config reads them.
 #
-#     environment_rules.sh HEADER RULES TARGET
+#     environment_rules.sh HEADER TARGET [RULES...]
 #
-# TARGET becomes HEADER, a blank line, then the file RULES, or the header alone
-# when RULES is empty.
+# TARGET becomes HEADER, a blank line, then the files RULES in the order given,
+# or the header alone when there are none.
 #
 # Written only when that differs from what TARGET already holds. Hyprland
 # reloads its whole config whenever a file it read is replaced, and the shell
@@ -26,18 +26,16 @@
 set -u
 
 header=$1
-rules=$2
-target=$3
+target=$2
+shift 2
 
 mkdir -p "$(dirname "$target")" || exit 1
 staged=$(mktemp "$target.XXXXXX") || exit 1
 trap 'rm -f "$staged"' EXIT
 
 {
-    printf '%s\n\n' "$header"
-    if [ -n "$rules" ]; then
-        cat "$rules"
-    fi
+    printf '%s\n\n' "$header" &&
+        { [ $# -eq 0 ] || cat -- "$@"; }
 } > "$staged" || exit 1
 
 if cmp -s "$staged" "$target"; then

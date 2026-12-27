@@ -205,6 +205,7 @@ ShellRoot {
         function state(): string {
             return JSON.stringify({
                 environment: root.compiled("environments/blueberry/BlueberryEnvironment.qml"),
+                waffle: root.compiled("environments/waffle/WaffleEnvironment.qml"),
                 ii: root.compiled("environments/ii/IiEnvironment.qml")
             });
         }
@@ -226,6 +227,22 @@ def test_blueberry_builds_from_a_tree_without_the_others(bench, blueberry_alone)
     # What makes the one above worth anything: the copy really lacks ii.
     assert state["ii"] != "ready"
     assert not errors, "the shell reported errors:\n" + "\n".join(errors)
+
+
+def test_waffle_builds_from_a_tree_without_the_others(bench, tmp_path):
+    # Its windows float as Blueberry's do, by code both take from core.
+    copied = legacy_copy(tmp_path / "config", "waffle")
+    assert copied.returncode == 0, copied.stdout + copied.stderr
+    tree = tmp_path / "config/quickshell/yuki"
+    shell = Shell(bench, probe=tree / "splitProbe.qml", source=PROBE_SOURCE, ready=("splitProbe", "state"))
+    shell.start()
+    try:
+        state = json.loads(shell.call("splitProbe", "state"))
+    finally:
+        shell.stop()
+        shell.remove_probe()
+    assert state["waffle"] == "ready", state["waffle"]
+    assert state["environment"] != "ready"
 
 
 @pytest.mark.parametrize("root, title", [

@@ -4,5 +4,6 @@
     "apiVersion": 1,
     "entry": "WaffleEnvironment.qml",
     "compositor": "compositor/rules.lua",
+    "compositorParts": ["floating"],
     "files": ["waffle"]
 }

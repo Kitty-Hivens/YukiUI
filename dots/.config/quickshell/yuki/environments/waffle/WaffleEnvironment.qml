@@ -20,6 +20,7 @@ import qs.waffle.startMenu
 import qs.waffle.sessionScreen
 import qs.waffle.taskView
 import qs.waffle.widgets
+import qs.waffle.windows
 
 // Nothing from the other environment is imported here, and that is the point.
 // A cheatsheet, an on-screen keyboard, the overlays, the screen translator and
@@ -34,15 +35,29 @@ Scope {
     // singleton that is not watching.
     Component.onCompleted: WPanels.enforce()
 
-    // Windows minimises, so this does too. A Binding, so the service goes back
-    // to off when this environment is torn down.
+    // Windows minimises, so this does too.
     Binding {
         target: Minimize
         property: "enabled"
         value: true
     }
 
-    TilingAdoption {}
+    /**
+     * Called as another environment takes this one's place: minimised windows
+     * come back before the next one takes the windows over, and placed ones
+     * lose the marks they were held by.
+     */
+    function leave() {
+        Minimize.releaseAll();
+        placement.releaseAll();
+    }
+
+    WPlacement {
+        id: placement
+    }
+    WSnap {
+        placement: placement
+    }
 
     PanelLoader { component: WaffleActionCenter {} }
     PanelLoader { component: WaffleBar {} }

@@ -45,7 +45,7 @@ Singleton {
     readonly property string systemRoot: FileUtils.trimFileProtocol(Quickshell.shellPath("environments"))
     readonly property string homeRoot: Directories.userEnvironments
 
-    /** id -> { id, name, url, compositor, welcome, home }. Replaced rather than mutated, so bindings hear it. */
+    /** id -> { id, name, url, compositor, compositorParts, welcome, home }. Replaced rather than mutated, so bindings hear it. */
     property var manifests: Object.create(null)
 
     readonly property list<string> ids: Object.keys(root.manifests).sort()
@@ -214,7 +214,7 @@ Singleton {
         if (Persistent.ready)
             Persistent.states.environment.mounted = id;
         console.log(`[Environments] ${id} mounted`);
-        root.writeCompositorRules(id, manifest.compositor);
+        root.writeCompositorRules(id, manifest.compositor.length > 0 ? [...manifest.compositorParts, manifest.compositor] : []);
     }
 
     // Brought up before the state was read, it is noted once it is.
@@ -236,13 +236,14 @@ Singleton {
     readonly property string compositorRulesPath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/hyprland/shellOverrides/environment.lua`)
 
     /**
-     * Replaces the rule file with the one this environment carries, or with a
-     * header alone when it carries none, so that nothing the previous
-     * environment asked for outlives it. The script leaves the file alone
-     * when it already holds these rules: the compositor reloads its whole
-     * config whenever the file is replaced, and this runs on every start.
+     * Replaces the rule file with the one this environment carries, after the
+     * shared parts its manifest names, or with a header alone when it carries
+     * none, so that nothing the previous environment asked for outlives it.
+     * The script leaves the file alone when it already holds these rules: the
+     * compositor reloads its whole config whenever the file is replaced, and
+     * this runs on every start.
      */
-    function writeCompositorRules(id: string, source: string) {
+    function writeCompositorRules(id: string, sources: var) {
         const header = `-- Written by the shell for the environment that is up (${id}). Replaced on every switch, do not edit.`;
         // Awaited from before the script runs: the first time the file is
         // made, the script itself reloads the compositor, and the reload could
@@ -252,7 +253,7 @@ Singleton {
         // A process of its own each time, as the script allows: one shared
         // process, still running, let a second write go by unwritten.
         rulesWriter.createObject(root, {
-            command: ["bash", FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/hyprland/environment_rules.sh")), header, source ?? "", root.compositorRulesPath]
+            command: ["bash", FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/hyprland/environment_rules.sh")), header, root.compositorRulesPath, ...sources]
         }).running = true;
     }
 
@@ -453,6 +454,13 @@ Singleton {
                 root.reject(slot.place, `"${manifest.compositor}" cannot be a compositor rule file: it has to be a path inside this directory, with no ".." in it`);
                 return;
             }
+            // Rules several environments share, kept in core/compositor and
+            // named without a path.
+            const parts = manifest.compositorParts ?? [];
+            if (!Array.isArray(parts) || !parts.every(part => /^[a-z][a-z0-9-]*$/.test(part))) {
+                root.reject(slot.place, `"${parts}" cannot be shared compositor rules: a list of names from core/compositor, without the .lua`);
+                return;
+            }
             if (manifest.apiVersion !== root.apiVersion) {
                 root.reject(slot.place, `it wants API ${manifest.apiVersion}, this host speaks ${root.apiVersion}`);
                 return;
@@ -470,6 +478,7 @@ Singleton {
                 name: manifest.name ?? manifest.id,
                 url: slot.entryUrl,
                 compositor: manifest.compositor !== undefined ? `${slot.place}/${manifest.compositor}` : "",
+                compositorParts: parts.map(part => FileUtils.trimFileProtocol(Quickshell.shellPath(`core/compositor/${part}.lua`))),
                 welcome: manifest.welcome ?? "",
                 home: slot.fromHome
             });

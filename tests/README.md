@@ -57,6 +57,9 @@ the rules of the environment that is up.
 `ii/` holds Illogical Impulse's, on a compositor of its own that runs under
 its rules: a window that opens goes into the tiling.
 
+`waffle/` holds Waffle's, on compositors of their own under its rules: windows
+float and are placed above the taskbar with the plugins, and tile without them.
+
 `blueberry/` holds Blueberry's: maximising, snapping by
 the shell and with the mouse, minimising, the geometry memory, what X11
 applications ask for, and the lock screen. The lock tests run on a compositor

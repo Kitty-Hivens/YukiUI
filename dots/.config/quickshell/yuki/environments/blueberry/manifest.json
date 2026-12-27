@@ -4,6 +4,7 @@
     "apiVersion": 1,
     "entry": "BlueberryEnvironment.qml",
     "compositor": "compositor/rules.lua",
+    "compositorParts": ["floating"],
     "welcome": "blueberryWelcome.qml",
     "files": ["blueberry", "blueberrySettings.qml", "blueberryGallery.qml", "blueberryWelcome.qml"],
     "theming": {
