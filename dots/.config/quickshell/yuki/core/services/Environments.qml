@@ -182,6 +182,7 @@ Singleton {
             // environment to find again.
             if (typeof root.active.leave === "function")
                 root.active.leave();
+            Minimize.standDown();
             root.active.destroy();
             root.active = null;
         }

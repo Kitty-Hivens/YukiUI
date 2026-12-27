@@ -29,8 +29,7 @@ import qs.blueberry.windows
 // environments, so whatever is not listed below does not exist here yet.
 Scope {
     // Minimising is part of how this desktop works, and the dock is where a
-    // minimised window comes back from. A Binding, so the service goes back to
-    // off when this environment is torn down.
+    // minimised window comes back from.
     Binding {
         target: Minimize
         property: "enabled"

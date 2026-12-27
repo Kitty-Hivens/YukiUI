@@ -23,8 +23,9 @@ Singleton {
     id: root
 
     /**
-     * Wanted by the environment that is up. Set it through a `Binding`, which
-     * puts the old value back when that environment is torn down.
+     * Wanted by the environment that is up. Set it through a `Binding`. One
+     * destroyed with its environment leaves behind the value it set, so
+     * `standDown` puts this back.
      */
     property bool enabled: false
 
@@ -37,6 +38,17 @@ Singleton {
      * is in the air any more. Set through a `Binding` like `enabled`.
      */
     property var animator: null
+
+    /**
+     * Back to how the shell starts, as an environment gives way to another,
+     * before the next one is built. Left as they were, the animator of the one
+     * gone stayed set, destroyed, and windows went without any animation, and
+     * an environment that does not minimise minimised.
+     */
+    function standDown() {
+        root.enabled = false;
+        root.animator = null;
+    }
 
     readonly property string prefix: "special:min-"
 
