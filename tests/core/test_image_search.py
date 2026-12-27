@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from bench.bench import SHELL
+from bench.bench import SHELL, wait_until
 from bench.shell import Shell
 
 SCRIPT = SHELL / "scripts/images/lens-search.sh"
@@ -93,6 +93,7 @@ OTHER_ENGINE = "https://engine.example/search?url="
 def probe(bench):
     shell = Shell(bench, probe=PROBE, source=SOURCE, ready=("imageSearchProbe", "standardEngine"))
     shell.start()
+    wait_until(lambda: shell.call("imageSearchProbe", "standardEngine"), what="the config to be read")
     yield shell
     shell.stop()
     shell.remove_probe()
