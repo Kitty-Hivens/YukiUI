@@ -12,7 +12,7 @@ LDFLAGS += -Wl,-z,now
 
 all: $(OUT)
 
-$(OUT): main.cpp
+$(OUT): main.cpp fits.hpp
 	$(CXX) $(CXXFLAGS) $< -o $@ $(shell pkg-config --cflags hyprland) $(LDFLAGS)
 
 clean:

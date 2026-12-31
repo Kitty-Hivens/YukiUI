@@ -15,7 +15,7 @@
 # action for it comes with the package.
 
 pkgname=yuki-hyprland-plugins
-pkgver=1.40
+pkgver=1.41
 pkgrel=1
 pkgdesc='Hyprland plugins for YukiUI, rebuilt on every Hyprland upgrade'
 arch=(any)
@@ -44,6 +44,11 @@ package() {
   for dir in "$plugins"/*/; do
     local name=$(basename "$dir")
     install -Dm644 "$dir/main.cpp" "$dir/Makefile" -t "$pkgdir/usr/src/yuki-hyprland-plugins/$name"
+    # A plugin may keep a part of itself in headers beside it.
+    for header in "$dir"/*.hpp; do
+      [[ -e $header ]] || continue
+      install -Dm644 "$header" -t "$pkgdir/usr/src/yuki-hyprland-plugins/$name"
+    done
   done
 
   local helpers="$startdir/../../../helpers"

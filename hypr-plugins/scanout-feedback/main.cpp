@@ -55,6 +55,16 @@
 // made of it: every screenshot and recording of the game failed at once. What
 // a capture gets is drawn by the compositor and not the game's buffer, so it is
 // offered the output's own format instead.
+//
+// Hyprland changes the output's format to the game's before it finds out
+// whether the screen can take the buffer at all. For one it cannot, compressed
+// by the graphics card in a way the display does not read, or made by another
+// card, it did so again for every frame: the swapchain was made anew twice and
+// an empty buffer shown, and the game was a black screen with a cursor. So a
+// buffer is held against what the output says it takes before anything is
+// changed, and the compositor draws a game whose buffers do not fit until they
+// do. Some are turned down all the same, which only trying shows, and those are
+// tried again after a pause that doubles each time.
 
 // What the cursor has drawn on each monitor is kept privately by the pointer
 // manager. Included before anything else could include it without this, and
@@ -85,6 +95,9 @@
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/types/ContentType.hpp>
 
+#include "fits.hpp"
+
+#include <algorithm>
 #include <chrono>
 #include <unordered_map>
 
@@ -101,6 +114,17 @@ namespace {
     // Monitor -> until when scanout is not tried.
     std::unordered_map<const Monitor::CMonitor*, std::chrono::steady_clock::time_point> held;
     constexpr auto                                                                      HOLD = std::chrono::milliseconds(120);
+
+    // Monitor -> the surface whose buffer was last turned down, until when it is
+    // not tried again, and how long that pause was.
+    struct SRefused {
+        WP<CWLSurfaceResource>                surface;
+        std::chrono::steady_clock::time_point until;
+        std::chrono::milliseconds             pause{0};
+    };
+    std::unordered_map<const Monitor::CMonitor*, SRefused> refused;
+    constexpr auto                                         FIRST_PAUSE   = std::chrono::milliseconds(250);
+    constexpr auto                                         LONGEST_PAUSE = std::chrono::milliseconds(32000);
 
     // Monitor -> the format it had before a game was shown in another, and the
     // game it is kept for.
@@ -244,8 +268,33 @@ namespace {
                 return false;
             held.erase(it);
         }
+        // Blocked for a reason of its own, nothing is tried and nothing changed.
+        if (self->isDSBlocked())
+            return false;
+        const auto surface = self->m_solitaryClient->getSolitaryResource();
+        const auto buffer  = surface->m_current.buffer->dmabuf();
+        if (!fitsOutput(buffer.format, buffer.modifier, self->m_output->getRenderFormats()))
+            return false;
+        if (const auto it = refused.find(self); it != refused.end()) {
+            if (it->second.surface.lock() != surface)
+                refused.erase(it);
+            else if (std::chrono::steady_clock::now() < it->second.until)
+                return false;
+        }
+        const bool wasActive     = self->m_directScanoutIsActive;
         const bool cursorPending = self->m_scanoutNeedsCursorUpdate;
         const bool scannedOut    = reinterpret_cast<Attempt>(attemptHook->m_original)(self);
+        if (scannedOut)
+            refused.erase(self);
+        else if (!wasActive) {
+            auto& last   = refused[self];
+            last.surface = surface;
+            last.pause   = last.pause.count() ? std::min(last.pause * 2, LONGEST_PAUSE) : FIRST_PAUSE;
+            last.until   = std::chrono::steady_clock::now() + last.pause;
+            // The attempt left the swapchain in the game's format, and the
+            // frame about to be drawn would go in a buffer thrown away.
+            followFormat(self);
+        }
         // Scanout clears the flag only once its commit carried the cursor.
         if (scannedOut && cursorPending && !self->m_scanoutNeedsCursorUpdate)
             cursorCommitted(self);
@@ -286,6 +335,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
     monitorRemoved = Event::bus()->m_events.monitor.removed.listen([](PHLMONITOR monitor) {
         sent.erase(monitor.get());
         held.erase(monitor.get());
+        refused.erase(monitor.get());
         formats.erase(monitor.get());
     });
 
@@ -320,13 +370,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
     if (!readHook || !readHook->hook())
         HyprlandAPI::addNotification(handle, "[scanout-feedback] could not hook the capture format, a screenshot of a game may fail", CHyprColor{1.0, 0.6, 0.2, 1.0}, 5000);
 
-    return {"scanout-feedback", "Offers direct scanout to the subsurface a fullscreen window is shown from, holds it until its buffers are made for it, and keeps the cursor shape current and the screen capturable during it", "yuki", "1.4"};
+    return {"scanout-feedback", "Offers direct scanout to the subsurface a fullscreen window is shown from, holds it until its buffers are made for it and fit the screen, and keeps the cursor shape current and the screen capturable during it", "yuki", "1.5"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
     preRender.reset();
     monitorRemoved.reset();
     held.clear();
+    refused.clear();
     // An output left in a game's format is put back, as nothing here would be
     // left to do it.
     for (const auto& monitor : State::monitorState()->monitors())
