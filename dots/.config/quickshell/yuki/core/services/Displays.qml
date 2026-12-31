@@ -128,7 +128,9 @@ Singleton {
             id: tearingOut
             onStreamFinished: {
                 try {
-                    root.tearing = JSON.parse(tearingOut.text).int === 1;
+                    const reported = JSON.parse(tearingOut.text);
+                    // Hyprland 0.57 reports a switch as "bool", earlier ones as "int".
+                    root.tearing = reported.bool ?? reported.int === 1;
                 } catch (e) {}
             }
         }
